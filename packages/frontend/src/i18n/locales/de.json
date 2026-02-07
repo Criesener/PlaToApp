@@ -47,15 +47,28 @@
   },
   "dashboard": {
     "title": "Übersicht",
+    "welcome": "Willkommen, {{name}}",
     "adminLocations": "Meine Admin-Standorte",
     "employeeLocations": "Meine Mitarbeiter-Standorte",
+    "totalLocations": "Standorte gesamt",
+    "businessRoles": "Meine Unternehmensrollen",
     "noLocations": "Keine Standorte zugewiesen"
   },
   "user": {
     "profile": "Profil",
+    "personalData": "Persönliche Daten",
     "changePassword": "Passwort ändern",
     "currentPassword": "Aktuelles Passwort",
     "newPassword": "Neues Passwort",
+    "confirmPassword": "Neues Passwort bestätigen",
+    "passwordChanged": "Passwort erfolgreich geändert",
+    "passwordError": "Passwort konnte nicht geändert werden. Prüfen Sie Ihr aktuelles Passwort.",
+    "passwordMismatch": "Die neuen Passwörter stimmen nicht überein",
+    "passwordTooShort": "Das Passwort muss mindestens 6 Zeichen lang sein",
+    "avatar": "Profilbild",
+    "uploadAvatar": "Bild hochladen",
+    "removeAvatar": "Bild entfernen",
+    "roles": "Meine Rollen",
     "language": "Sprache",
     "german": "Deutsch",
     "english": "Englisch"

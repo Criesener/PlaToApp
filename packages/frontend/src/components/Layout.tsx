@@ -52,9 +52,20 @@ export function Layout() {
               <LanguageSwitcher />
               <NavLink
                 to="/profile"
-                className="text-sm text-gray-600 hover:text-gray-900"
+                className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
               >
-                {user?.firstName} {user?.lastName}
+                {user?.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt=""
+                    className="w-7 h-7 rounded-full object-cover"
+                  />
+                ) : (
+                  <span className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center text-xs font-bold text-blue-600">
+                    {user?.firstName?.[0]}{user?.lastName?.[0]}
+                  </span>
+                )}
+                <span className="hidden sm:inline">{user?.firstName} {user?.lastName}</span>
               </NavLink>
               <button
                 onClick={handleLogout}
