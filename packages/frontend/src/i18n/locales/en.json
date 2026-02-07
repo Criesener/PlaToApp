@@ -41,6 +41,7 @@
     "locations": "Locations",
     "employees": "Employees",
     "scheduling": "Scheduling",
+    "mySchedule": "My Schedule",
     "absences": "Absences",
     "profile": "Profile",
     "settings": "Settings"
@@ -166,5 +167,18 @@
     "statusAutoSuggested": "Auto-Suggested",
     "statusSelfSuggested": "Self-Suggested",
     "statusConflict": "Conflict"
+  },
+  "publicSchedule": {
+    "title": "Public Schedule",
+    "subtitle": "View staffing status — no login required",
+    "selectLocation": "Select Location",
+    "staffed": "Staffed",
+    "unstaffed": "Unstaffed",
+    "notAvailable": "No public schedule available for this location"
+  },
+  "employeeSchedule": {
+    "title": "My Schedule",
+    "selectLocation": "Select a location to view the schedule",
+    "noSchedule": "No released schedule available"
   }
 }

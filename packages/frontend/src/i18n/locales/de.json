@@ -41,6 +41,7 @@
     "locations": "Standorte",
     "employees": "Mitarbeiter",
     "scheduling": "Planung",
+    "mySchedule": "Mein Plan",
     "absences": "Abwesenheiten",
     "profile": "Profil",
     "settings": "Einstellungen"
@@ -166,5 +167,18 @@
     "statusAutoSuggested": "Auto-Vorschlag",
     "statusSelfSuggested": "Eigenvorschlag",
     "statusConflict": "Konflikt"
+  },
+  "publicSchedule": {
+    "title": "Öffentlicher Dienstplan",
+    "subtitle": "Besetzungsstatus ansehen — keine Anmeldung erforderlich",
+    "selectLocation": "Standort auswählen",
+    "staffed": "Besetzt",
+    "unstaffed": "Unbesetzt",
+    "notAvailable": "Kein öffentlicher Dienstplan für diesen Standort verfügbar"
+  },
+  "employeeSchedule": {
+    "title": "Mein Dienstplan",
+    "selectLocation": "Wählen Sie einen Standort, um den Dienstplan anzuzeigen",
+    "noSchedule": "Kein freigegebener Dienstplan verfügbar"
   }
 }

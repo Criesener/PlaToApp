@@ -11,10 +11,12 @@ import {
   Request,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { WeekPlanService } from './week-plan.service';
 import { AutoAssignService } from './auto-assign.service';
 import { ConflictService } from './conflict.service';
 import { SuggestionService } from './suggestion.service';
+import { InternalScheduleService } from './internal-schedule.service';
 import { CreateWeekPlanDto } from './dto/create-week-plan.dto';
 import { UpdateWeekPlanDto } from './dto/update-week-plan.dto';
 import { AssignSlotDto } from './dto/assign-slot.dto';
@@ -27,6 +29,7 @@ export class SchedulingController {
     private autoAssignService: AutoAssignService,
     private conflictService: ConflictService,
     private suggestionService: SuggestionService,
+    private internalScheduleService: InternalScheduleService,
   ) {}
 
   // ─── Week Plans ──────────────────────────────────────────────
@@ -118,5 +121,28 @@ export class SchedulingController {
   @Get('week-plans/:id/suggestions')
   getSuggestions(@Param('id') weekPlanId: string) {
     return this.suggestionService.getByWeekPlan(weekPlanId);
+  }
+
+  // ─── Internal Schedule View ─────────────────────────────────
+
+  @Get('internal/:locationId')
+  getInternalSchedule(
+    @Param('locationId') locationId: string,
+    @CurrentUser('sub') userId: string,
+    @Query('weekStartDate') weekStartDate?: string,
+  ) {
+    return this.internalScheduleService.getInternalSchedule(
+      locationId,
+      userId,
+      weekStartDate,
+    );
+  }
+
+  @Get('internal/:locationId/weeks')
+  listReleasedWeeks(
+    @Param('locationId') locationId: string,
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.internalScheduleService.listReleasedWeeks(locationId, userId);
   }
 }

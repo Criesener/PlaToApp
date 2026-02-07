@@ -10,6 +10,8 @@ import { LocationsPage } from './pages/Locations';
 import { EmployeesPage } from './pages/Employees';
 import { SchedulingPage } from './pages/Scheduling';
 import { ProfilePage } from './pages/Profile';
+import { PublicSchedulePage } from './pages/PublicSchedule';
+import { EmployeeSchedulePage } from './pages/EmployeeSchedule';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -27,6 +29,8 @@ function App() {
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/public/schedule" element={<PublicSchedulePage />} />
+            <Route path="/public/schedule/:locationId" element={<PublicSchedulePage />} />
             <Route
               element={
                 <ProtectedRoute>
@@ -39,6 +43,7 @@ function App() {
               <Route path="/locations" element={<LocationsPage />} />
               <Route path="/employees" element={<EmployeesPage />} />
               <Route path="/scheduling" element={<SchedulingPage />} />
+              <Route path="/my-schedule" element={<EmployeeSchedulePage />} />
               <Route path="/profile" element={<ProfilePage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

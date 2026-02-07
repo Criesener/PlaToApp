@@ -45,6 +45,9 @@ export function Layout() {
                 <NavLink to="/scheduling" className={navLinkClass}>
                   {t('nav.scheduling')}
                 </NavLink>
+                <NavLink to="/my-schedule" className={navLinkClass}>
+                  {t('nav.mySchedule')}
+                </NavLink>
               </div>
             </div>
 
