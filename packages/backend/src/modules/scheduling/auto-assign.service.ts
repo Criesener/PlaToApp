@@ -1,0 +1,359 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { SlotStatus } from '@prisma/client';
+
+interface SlotWithMeta {
+  id: string;
+  weekPlanId: string;
+  date: Date;
+  startTime: string;
+  endTime: string;
+  assignedEmployeeId: string | null;
+  status: SlotStatus;
+  isCritical: boolean;
+}
+
+interface CandidateEmployee {
+  id: string;
+  firstName: string;
+  lastName: string;
+  maxDeployableHours: number | null;
+  canSubstitute: boolean;
+  availabilities: Array<{ dayOfWeek: number; startTime: string; endTime: string }>;
+}
+
+@Injectable()
+export class AutoAssignService {
+  constructor(private prisma: PrismaService) {}
+
+  /**
+   * Auto-assign employees to unassigned slots in a week plan.
+   *
+   * Priority:
+   * 1. Critical intervals first (from operating interval isCritical)
+   * 2. Fewest available alternatives (hardest to fill first)
+   * 3. Even workload distribution (least assigned hours first)
+   */
+  async autoAssign(weekPlanId: string, userId: string) {
+    const plan = await this.prisma.weekPlan.findUnique({
+      where: { id: weekPlanId },
+      include: {
+        location: {
+          include: {
+            operatingIntervals: true,
+            exceptions: { include: { intervals: true } },
+          },
+        },
+        slots: true,
+      },
+    });
+    if (!plan) throw new NotFoundException('Week plan not found');
+
+    // Get employees assigned to this location
+    const assignments = await this.prisma.employeeLocationAssignment.findMany({
+      where: { locationId: plan.locationId },
+      include: {
+        employee: {
+          include: {
+            availabilities: true,
+            absences: true,
+            vacations: true,
+            assignedSlots: {
+              where: {
+                weekPlan: {
+                  weekStartDate: plan.weekStartDate,
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const employees: CandidateEmployee[] = assignments.map((a) => ({
+      id: a.employee.id,
+      firstName: a.employee.firstName,
+      lastName: a.employee.lastName,
+      maxDeployableHours: a.employee.maxDeployableHours
+        ? Number(a.employee.maxDeployableHours)
+        : null,
+      canSubstitute: a.employee.canSubstitute,
+      availabilities: a.employee.availabilities,
+    }));
+
+    // Build criticality lookup from operating intervals and exceptions
+    const criticalMap = this.buildCriticalMap(plan.location);
+
+    // Get all unassigned slots
+    const unassignedSlots = plan.slots
+      .filter((s) => s.status === 'UNASSIGNED')
+      .map((s) => ({
+        ...s,
+        isCritical: this.isSlotCritical(s, criticalMap),
+      }));
+
+    // Get absences and vacations for the week
+    const weekEnd = new Date(plan.weekStartDate);
+    weekEnd.setDate(weekEnd.getDate() + 6);
+    const absences = await this.prisma.absence.findMany({
+      where: {
+        employee: {
+          locationAssignments: { some: { locationId: plan.locationId } },
+        },
+        startDate: { lte: weekEnd },
+        endDate: { gte: plan.weekStartDate },
+      },
+    });
+    const vacations = await this.prisma.vacation.findMany({
+      where: {
+        employee: {
+          locationAssignments: { some: { locationId: plan.locationId } },
+        },
+        startDate: { lte: weekEnd },
+        endDate: { gte: plan.weekStartDate },
+      },
+    });
+
+    // Track assigned hours per employee for even distribution
+    const assignedHours = new Map<string, number>();
+    const assignedCountPerDay = new Map<string, number>(); // "empId-date" → count
+
+    // Initialize from existing assignments
+    for (const slot of plan.slots) {
+      if (slot.assignedEmployeeId && slot.status === 'ASSIGNED') {
+        const hours = this.slotDurationHours(slot.startTime, slot.endTime);
+        assignedHours.set(
+          slot.assignedEmployeeId,
+          (assignedHours.get(slot.assignedEmployeeId) || 0) + hours,
+        );
+        const key = `${slot.assignedEmployeeId}-${this.dateToString(new Date(slot.date))}`;
+        assignedCountPerDay.set(key, (assignedCountPerDay.get(key) || 0) + 1);
+      }
+    }
+
+    // Sort: critical first, then by candidate count (ascending)
+    const candidateCounts = unassignedSlots.map((slot) => ({
+      slot,
+      candidates: this.findCandidates(
+        slot,
+        employees,
+        absences,
+        vacations,
+        assignedHours,
+        assignedCountPerDay,
+        plan.location.maxDeploymentsPerDay,
+      ),
+    }));
+
+    candidateCounts.sort((a, b) => {
+      // Critical first
+      if (a.slot.isCritical && !b.slot.isCritical) return -1;
+      if (!a.slot.isCritical && b.slot.isCritical) return 1;
+      // Fewest alternatives first
+      return a.candidates.length - b.candidates.length;
+    });
+
+    let assigned = 0;
+    let conflicts = 0;
+
+    for (const { slot, candidates } of candidateCounts) {
+      if (candidates.length === 0) continue;
+
+      // Pick candidate with least assigned hours (even workload)
+      candidates.sort((a, b) => {
+        const hoursA = assignedHours.get(a.id) || 0;
+        const hoursB = assignedHours.get(b.id) || 0;
+        return hoursA - hoursB;
+      });
+
+      const chosen = candidates[0];
+      const hours = this.slotDurationHours(slot.startTime, slot.endTime);
+
+      await this.prisma.scheduleSlot.update({
+        where: { id: slot.id },
+        data: {
+          assignedEmployeeId: chosen.id,
+          status: 'AUTO_SUGGESTED',
+        },
+      });
+
+      // Update tracking
+      assignedHours.set(chosen.id, (assignedHours.get(chosen.id) || 0) + hours);
+      const dayKey = `${chosen.id}-${this.dateToString(new Date(slot.date))}`;
+      assignedCountPerDay.set(dayKey, (assignedCountPerDay.get(dayKey) || 0) + 1);
+
+      assigned++;
+    }
+
+    // Track modification
+    await this.prisma.weekPlan.update({
+      where: { id: weekPlanId },
+      data: {
+        lastModifiedAt: new Date(),
+        lastModifiedById: userId,
+      },
+    });
+
+    // Return updated plan
+    const updatedPlan = await this.prisma.weekPlan.findUnique({
+      where: { id: weekPlanId },
+      include: {
+        location: { select: { id: true, name: true } },
+        releasedBy: { select: { id: true, firstName: true, lastName: true } },
+        lastModifiedBy: { select: { id: true, firstName: true, lastName: true } },
+        slots: {
+          include: {
+            assignedEmployee: {
+              select: { id: true, firstName: true, lastName: true },
+            },
+            suggestions: {
+              include: {
+                employee: {
+                  select: { id: true, firstName: true, lastName: true },
+                },
+              },
+            },
+          },
+          orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+        },
+      },
+    });
+
+    const totalSlots = updatedPlan!.slots.length;
+    const unassignedCount = updatedPlan!.slots.filter(
+      (s) => s.status === 'UNASSIGNED',
+    ).length;
+
+    return {
+      assigned,
+      unassigned: unassignedCount,
+      conflicts,
+      slots: updatedPlan!.slots,
+    };
+  }
+
+  private findCandidates(
+    slot: SlotWithMeta,
+    employees: CandidateEmployee[],
+    absences: any[],
+    vacations: any[],
+    assignedHours: Map<string, number>,
+    assignedCountPerDay: Map<string, number>,
+    maxDeploymentsPerDay: number,
+  ): CandidateEmployee[] {
+    const slotDate = this.dateToString(new Date(slot.date));
+    const slotDow = new Date(slot.date).getDay();
+
+    return employees.filter((emp) => {
+      // 1. Check availability — employee must have availability covering this slot
+      const available = emp.availabilities.some(
+        (a) =>
+          a.dayOfWeek === slotDow &&
+          a.startTime <= slot.startTime &&
+          a.endTime >= slot.endTime,
+      );
+      if (!available) return false;
+
+      // 2. Check absences
+      const hasAbsence = absences.some((ab) => {
+        if (ab.employeeId !== emp.id) return false;
+        const abStart = this.dateToString(new Date(ab.startDate));
+        const abEnd = this.dateToString(new Date(ab.endDate));
+        if (slotDate < abStart || slotDate > abEnd) return false;
+        // Full day absence covers all
+        if (!ab.startTime && !ab.endTime) return true;
+        // Partial day — check time overlap
+        if (ab.startTime && ab.endTime) {
+          return slot.startTime < ab.endTime && slot.endTime > ab.startTime;
+        }
+        return true;
+      });
+      if (hasAbsence) return false;
+
+      // 3. Check vacations
+      const onVacation = vacations.some((v) => {
+        if (v.employeeId !== emp.id) return false;
+        const vStart = this.dateToString(new Date(v.startDate));
+        const vEnd = this.dateToString(new Date(v.endDate));
+        return slotDate >= vStart && slotDate <= vEnd;
+      });
+      if (onVacation) return false;
+
+      // 4. Check max deployments per day at this location
+      const dayKey = `${emp.id}-${slotDate}`;
+      const dayCount = assignedCountPerDay.get(dayKey) || 0;
+      if (dayCount >= maxDeploymentsPerDay) return false;
+
+      // 5. Check max deployable hours
+      if (emp.maxDeployableHours !== null) {
+        const currentHours = assignedHours.get(emp.id) || 0;
+        const slotHours = this.slotDurationHours(slot.startTime, slot.endTime);
+        if (currentHours + slotHours > emp.maxDeployableHours) return false;
+      }
+
+      return true;
+    });
+  }
+
+  private buildCriticalMap(
+    location: any,
+  ): Map<string, boolean> {
+    // Maps "dayOfWeek-startTime-endTime" → isCritical for operating intervals
+    const map = new Map<string, boolean>();
+    for (const interval of location.operatingIntervals) {
+      // Mark all sub-intervals derived from this operating interval as critical
+      if (interval.isCritical) {
+        map.set(`${interval.dayOfWeek}-${interval.startTime}-${interval.endTime}`, true);
+      }
+    }
+    // Also check exception intervals
+    for (const ex of location.exceptions) {
+      for (const interval of ex.intervals) {
+        if (interval.isCritical) {
+          const dateStr = this.dateToString(new Date(ex.date));
+          map.set(`ex-${dateStr}-${interval.startTime}-${interval.endTime}`, true);
+        }
+      }
+    }
+    return map;
+  }
+
+  private isSlotCritical(
+    slot: { date: Date; startTime: string; endTime: string },
+    criticalMap: Map<string, boolean>,
+  ): boolean {
+    const dow = new Date(slot.date).getDay();
+    const dateStr = this.dateToString(new Date(slot.date));
+
+    // Check if exception-based critical
+    for (const [key] of criticalMap) {
+      if (key.startsWith(`ex-${dateStr}-`)) {
+        const [, , , start, end] = key.split('-');
+        // This slot falls within the critical exception interval
+        if (slot.startTime >= start && slot.endTime <= end) return true;
+      }
+    }
+
+    // Check if operating interval-based critical
+    for (const [key] of criticalMap) {
+      if (key.startsWith(`${dow}-`)) {
+        const parts = key.split('-');
+        const start = parts[1];
+        const end = parts[2];
+        if (slot.startTime >= start && slot.endTime <= end) return true;
+      }
+    }
+
+    return false;
+  }
+
+  private slotDurationHours(startTime: string, endTime: string): number {
+    const [sh, sm] = startTime.split(':').map(Number);
+    const [eh, em] = endTime.split(':').map(Number);
+    return (eh * 60 + em - (sh * 60 + sm)) / 60;
+  }
+
+  private dateToString(d: Date): string {
+    return d.toISOString().split('T')[0];
+  }
+}

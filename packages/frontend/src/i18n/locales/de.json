@@ -125,5 +125,33 @@
     "addType": "Abwesenheitsart hinzufügen",
     "addAbsence": "Abwesenheit hinzufügen",
     "addVacation": "Urlaub hinzufügen"
+  },
+  "schedule": {
+    "weekPlan": "Wochenplan",
+    "newWeek": "Neuer Wochenstart",
+    "createPlan": "Plan erstellen",
+    "released": "Freigegeben",
+    "release": "Freigeben",
+    "unrelease": "Freigabe zurücknehmen",
+    "autoAssign": "Auto-Zuordnung",
+    "autoAssignResult": "Auto-Zuordnung Ergebnis",
+    "assigned": "zugeordnet",
+    "unassigned": "nicht zugeordnet",
+    "checkConflicts": "Konflikte prüfen",
+    "conflictsFound": "Konflikt(e) gefunden",
+    "conflict": "Konflikt!",
+    "unassignedSlot": "Nicht zugeordnet",
+    "unassign": "Zuordnung aufheben",
+    "approve": "Genehmigen",
+    "reject": "Ablehnen",
+    "deleteConfirm": "Diesen Wochenplan löschen?",
+    "selectOrCreate": "Wählen Sie einen bestehenden Wochenplan oder erstellen Sie einen neuen",
+    "noSlots": "Keine Zeitfenster für diese Woche generiert",
+    "legend": "Status-Legende",
+    "statusUnassigned": "Nicht zugeordnet",
+    "statusAssigned": "Zugeordnet",
+    "statusAutoSuggested": "Auto-Vorschlag",
+    "statusSelfSuggested": "Eigenvorschlag",
+    "statusConflict": "Konflikt"
   }
 }

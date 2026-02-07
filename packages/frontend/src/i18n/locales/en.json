@@ -125,5 +125,33 @@
     "addType": "Add Absence Type",
     "addAbsence": "Add Absence",
     "addVacation": "Add Vacation"
+  },
+  "schedule": {
+    "weekPlan": "Week Plan",
+    "newWeek": "New Week Start",
+    "createPlan": "Create Plan",
+    "released": "Released",
+    "release": "Release",
+    "unrelease": "Revoke Release",
+    "autoAssign": "Auto-Assign",
+    "autoAssignResult": "Auto-Assignment Result",
+    "assigned": "assigned",
+    "unassigned": "unassigned",
+    "checkConflicts": "Check Conflicts",
+    "conflictsFound": "conflict(s) found",
+    "conflict": "Conflict!",
+    "unassignedSlot": "Unassigned",
+    "unassign": "Unassign",
+    "approve": "Approve",
+    "reject": "Reject",
+    "deleteConfirm": "Delete this week plan?",
+    "selectOrCreate": "Select an existing week plan or create a new one",
+    "noSlots": "No slots generated for this week",
+    "legend": "Status Legend",
+    "statusUnassigned": "Unassigned",
+    "statusAssigned": "Assigned",
+    "statusAutoSuggested": "Auto-Suggested",
+    "statusSelfSuggested": "Self-Suggested",
+    "statusConflict": "Conflict"
   }
 }
