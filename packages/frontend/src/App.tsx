@@ -12,6 +12,7 @@ import { SchedulingPage } from './pages/Scheduling';
 import { ProfilePage } from './pages/Profile';
 import { PublicSchedulePage } from './pages/PublicSchedule';
 import { EmployeeSchedulePage } from './pages/EmployeeSchedule';
+import { LocationDetailPage } from './pages/LocationDetail';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -41,6 +42,7 @@ function App() {
               <Route index element={<DashboardPage />} />
               <Route path="/businesses" element={<BusinessesPage />} />
               <Route path="/locations" element={<LocationsPage />} />
+              <Route path="/locations/:id" element={<LocationDetailPage />} />
               <Route path="/employees" element={<EmployeesPage />} />
               <Route path="/scheduling" element={<SchedulingPage />} />
               <Route path="/my-schedule" element={<EmployeeSchedulePage />} />

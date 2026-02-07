@@ -96,7 +96,10 @@
     "critical": "Critical",
     "operatingIntervals": "Operating Intervals",
     "exceptions": "Exceptions",
-    "selectBusiness": "Select Business"
+    "selectBusiness": "Select Business",
+    "requiredPersonnel": "Required Personnel",
+    "closed": "Closed",
+    "modifiedHours": "Modified Hours"
   },
   "employee": {
     "name": "Name",

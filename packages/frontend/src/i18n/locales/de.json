@@ -96,7 +96,10 @@
     "critical": "Kritisch",
     "operatingIntervals": "Betriebszeiten",
     "exceptions": "Ausnahmen",
-    "selectBusiness": "Unternehmen auswählen"
+    "selectBusiness": "Unternehmen auswählen",
+    "requiredPersonnel": "Pers. benötigt",
+    "closed": "Geschlossen",
+    "modifiedHours": "Geänderte Zeiten"
   },
   "employee": {
     "name": "Name",

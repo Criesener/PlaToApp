@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { locationsApi, type LocationData } from '../services/locations';
@@ -6,6 +7,7 @@ import { businessesApi } from '../services/businesses';
 
 export function LocationsPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);
   const [editLocation, setEditLocation] = useState<LocationData | null>(null);
@@ -299,6 +301,12 @@ export function LocationsPage() {
                       {t(`location.${loc.visibility.toLowerCase()}`)}
                     </td>
                     <td className="px-6 py-4 text-right space-x-2">
+                      <button
+                        onClick={() => navigate(`/locations/${loc.id}`)}
+                        className="text-green-600 hover:text-green-800 text-sm"
+                      >
+                        {t('employee.details')}
+                      </button>
                       <button
                         onClick={() => handleEdit(loc)}
                         className="text-blue-600 hover:text-blue-800 text-sm"
