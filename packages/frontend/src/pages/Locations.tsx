@@ -88,7 +88,9 @@ export function LocationsPage() {
     };
 
     if (editLocation) {
-      updateMutation.mutate({ id: editLocation.id, data: submitData });
+      // Remove businessId — not allowed in update
+      const { businessId: _, ...updateData } = submitData;
+      updateMutation.mutate({ id: editLocation.id, data: updateData });
     } else {
       createMutation.mutate(submitData);
     }
