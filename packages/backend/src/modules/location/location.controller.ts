@@ -21,8 +21,7 @@ export class LocationController {
       return this.locationService.findByBusiness(businessId);
     }
     if (user.isSuperAdmin) {
-      // SuperAdmin sees all — could return all, but for now return by user
-      return this.locationService.findByUser(user.id);
+      return this.locationService.findAll();
     }
     return this.locationService.findByUser(user.id);
   }

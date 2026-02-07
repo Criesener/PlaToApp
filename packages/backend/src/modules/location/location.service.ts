@@ -10,6 +10,12 @@ import { LocationVisibility, WeekStartDay } from '@prisma/client';
 export class LocationService {
   constructor(private prisma: PrismaService) {}
 
+  async findAll() {
+    return this.prisma.location.findMany({
+      orderBy: { name: 'asc' },
+    });
+  }
+
   async findByBusiness(businessId: string) {
     return this.prisma.location.findMany({
       where: { businessId },
