@@ -1,0 +1,341 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── USER & AUTH ────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  firstName    String   @map("first_name")
+  lastName     String   @map("last_name")
+  avatarUrl    String?  @map("avatar_url")
+  isActive     Boolean  @default(true) @map("is_active")
+  isSuperAdmin Boolean  @default(false) @map("is_super_admin")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  refreshTokens RefreshToken[]
+  businessRoles UserBusinessRole[]
+  locationRoles UserLocationRole[]
+  employee      Employee?
+  releasedPlans WeekPlan[]         @relation("ReleasedBy")
+  modifiedPlans WeekPlan[]         @relation("ModifiedBy")
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+// ─── BUSINESS ───────────────────────────────────────────────────
+
+model Business {
+  id                      String   @id @default(uuid())
+  name                    String
+  crossBusinessVisibility Boolean  @default(false) @map("cross_business_visibility")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  locations Location[]
+  userRoles UserBusinessRole[]
+
+  @@map("businesses")
+}
+
+model UserBusinessRole {
+  id         String @id @default(uuid())
+  userId     String @map("user_id")
+  businessId String @map("business_id")
+  role       String @default("BUSINESS_ADMIN")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, businessId])
+  @@map("user_business_roles")
+}
+
+// ─── LOCATION ───────────────────────────────────────────────────
+
+enum LocationVisibility {
+  PUBLIC
+  INTERNAL
+  PRIVATE
+}
+
+enum WeekStartDay {
+  MONDAY
+  SUNDAY
+}
+
+model Location {
+  id                       String             @id @default(uuid())
+  name                     String
+  address                  String?
+  businessId               String             @map("business_id")
+  visibility               LocationVisibility @default(PRIVATE)
+  maxDeploymentHoursPerDay Decimal?           @map("max_deployment_hours_per_day") @db.Decimal(4, 1)
+  maxDeploymentsPerDay     Int                @default(1) @map("max_deployments_per_day")
+  isCritical               Boolean            @default(false) @map("is_critical")
+  weekStartDay             WeekStartDay       @default(MONDAY) @map("week_start_day")
+  createdAt                DateTime           @default(now()) @map("created_at")
+  updatedAt                DateTime           @updatedAt @map("updated_at")
+
+  business            Business                     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userRoles           UserLocationRole[]
+  employeeAssignments EmployeeLocationAssignment[]
+  operatingIntervals  LocationOperatingInterval[]
+  exceptions          LocationException[]
+  weekPlans           WeekPlan[]
+  absenceTypes        AbsenceType[]
+
+  @@map("locations")
+}
+
+model UserLocationRole {
+  id         String @id @default(uuid())
+  userId     String @map("user_id")
+  locationId String @map("location_id")
+  role       String // LOCATION_ADMIN or EMPLOYEE
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, locationId, role])
+  @@map("user_location_roles")
+}
+
+// ─── EMPLOYEE ───────────────────────────────────────────────────
+
+model Employee {
+  id                 String   @id @default(uuid())
+  firstName          String   @map("first_name")
+  lastName           String   @map("last_name")
+  email              String?
+  userId             String?  @unique @map("user_id")
+  maxDeployableHours Decimal? @map("max_deployable_hours") @db.Decimal(4, 1)
+  canSubstitute      Boolean  @default(false) @map("can_substitute")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  user                User?                        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  locationAssignments EmployeeLocationAssignment[]
+  availabilities      EmployeeAvailability[]
+  absences            Absence[]
+  vacations           Vacation[]
+  assignedSlots       ScheduleSlot[]               @relation("AssignedEmployee")
+  suggestions         ScheduleSuggestion[]
+
+  @@map("employees")
+}
+
+model EmployeeLocationAssignment {
+  id         String @id @default(uuid())
+  employeeId String @map("employee_id")
+  locationId String @map("location_id")
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, locationId])
+  @@map("employee_location_assignments")
+}
+
+model EmployeeAvailability {
+  id         String @id @default(uuid())
+  employeeId String @map("employee_id")
+  dayOfWeek  Int    @map("day_of_week") // 0=Sunday, 1=Monday, ..., 6=Saturday
+  startTime  String @map("start_time") // "HH:mm" format
+  endTime    String @map("end_time") // "HH:mm" format
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("employee_availabilities")
+}
+
+// ─── ABSENCE & VACATION ─────────────────────────────────────────
+
+model AbsenceType {
+  id         String  @id @default(uuid())
+  locationId String  @map("location_id")
+  name       String
+  color      String  @default("#6B7280") // gray-500
+  isDefault  Boolean @default(false) @map("is_default")
+
+  location Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  absences Absence[]
+
+  @@map("absence_types")
+}
+
+model Absence {
+  id            String   @id @default(uuid())
+  employeeId    String   @map("employee_id")
+  absenceTypeId String   @map("absence_type_id")
+  startDate     DateTime @map("start_date") @db.Date
+  startTime     String?  @map("start_time") // nullable for full-day
+  endDate       DateTime @map("end_date") @db.Date
+  endTime       String?  @map("end_time") // nullable for full-day
+  isHalfDay     Boolean  @default(false) @map("is_half_day")
+  note          String?
+
+  employee    Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  absenceType AbsenceType @relation(fields: [absenceTypeId], references: [id], onDelete: Restrict)
+
+  @@map("absences")
+}
+
+model Vacation {
+  id             String   @id @default(uuid())
+  employeeId     String   @map("employee_id")
+  startDate      DateTime @map("start_date") @db.Date
+  endDate        DateTime @map("end_date") @db.Date
+  isHalfDayStart Boolean  @default(false) @map("is_half_day_start")
+  isHalfDayEnd   Boolean  @default(false) @map("is_half_day_end")
+  note           String?
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("vacations")
+}
+
+// ─── LOCATION OPERATING INTERVALS & EXCEPTIONS ──────────────────
+
+model LocationOperatingInterval {
+  id                String @id @default(uuid())
+  locationId        String @map("location_id")
+  dayOfWeek         Int    @map("day_of_week") // 0=Sunday, 1=Monday, ..., 6=Saturday
+  startTime         String @map("start_time") // "HH:mm" format
+  endTime           String @map("end_time") // "HH:mm" format
+  requiredPersonnel Int    @default(1) @map("required_personnel")
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@map("location_operating_intervals")
+}
+
+model LocationException {
+  id         String   @id @default(uuid())
+  locationId String   @map("location_id")
+  date       DateTime @db.Date
+  isClosed   Boolean  @default(false) @map("is_closed")
+  note       String?
+
+  location  Location                    @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  intervals LocationExceptionInterval[]
+
+  @@unique([locationId, date])
+  @@map("location_exceptions")
+}
+
+model LocationExceptionInterval {
+  id                  String @id @default(uuid())
+  locationExceptionId String @map("location_exception_id")
+  startTime           String @map("start_time")
+  endTime             String @map("end_time")
+  requiredPersonnel   Int    @default(1) @map("required_personnel")
+
+  exception LocationException @relation(fields: [locationExceptionId], references: [id], onDelete: Cascade)
+
+  @@map("location_exception_intervals")
+}
+
+// ─── SCHEDULING ─────────────────────────────────────────────────
+
+model WeekPlan {
+  id               String    @id @default(uuid())
+  locationId       String    @map("location_id")
+  weekStartDate    DateTime  @map("week_start_date") @db.Date
+  isReleased       Boolean   @default(false) @map("is_released")
+  releasedAt       DateTime? @map("released_at")
+  releasedById     String?   @map("released_by_id")
+  lastModifiedAt   DateTime? @map("last_modified_at")
+  lastModifiedById String?   @map("last_modified_by_id")
+  isPubliclyShared Boolean   @default(false) @map("is_publicly_shared")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  location       Location       @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  releasedBy     User?          @relation("ReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
+  lastModifiedBy User?          @relation("ModifiedBy", fields: [lastModifiedById], references: [id], onDelete: SetNull)
+  slots          ScheduleSlot[]
+
+  @@unique([locationId, weekStartDate])
+  @@map("week_plans")
+}
+
+enum SlotStatus {
+  UNASSIGNED
+  ASSIGNED
+  AUTO_SUGGESTED
+  SELF_SUGGESTED
+  CONFLICT
+}
+
+model ScheduleSlot {
+  id                 String     @id @default(uuid())
+  weekPlanId         String     @map("week_plan_id")
+  date               DateTime   @db.Date
+  startTime          String     @map("start_time")
+  endTime            String     @map("end_time")
+  assignedEmployeeId String?    @map("assigned_employee_id")
+  status             SlotStatus @default(UNASSIGNED)
+  createdAt          DateTime   @default(now()) @map("created_at")
+  updatedAt          DateTime   @updatedAt @map("updated_at")
+
+  weekPlan         WeekPlan             @relation(fields: [weekPlanId], references: [id], onDelete: Cascade)
+  assignedEmployee Employee?            @relation("AssignedEmployee", fields: [assignedEmployeeId], references: [id], onDelete: SetNull)
+  suggestions      ScheduleSuggestion[]
+
+  @@map("schedule_slots")
+}
+
+model ScheduleSuggestion {
+  id             String   @id @default(uuid())
+  scheduleSlotId String   @map("schedule_slot_id")
+  employeeId     String   @map("employee_id")
+  suggestedBy    String   @map("suggested_by") // "SYSTEM" or "EMPLOYEE"
+  isApproved     Boolean? @map("is_approved")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  scheduleSlot ScheduleSlot @relation(fields: [scheduleSlotId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("schedule_suggestions")
+}
+
+// ─── AUDIT LOG ──────────────────────────────────────────────────
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  tableName    String   @map("table_name")
+  recordId     String   @map("record_id")
+  action       String // CREATE, UPDATE, DELETE
+  userId       String?  @map("user_id")
+  previousData Json?    @map("previous_data")
+  newData      Json?    @map("new_data")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tableName, recordId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

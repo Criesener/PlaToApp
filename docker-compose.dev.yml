@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: plato-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: plato
+      POSTGRES_PASSWORD: plato
+      POSTGRES_DB: plato
+    ports:
+      - "5433:5432"
+    volumes:
+      - plato-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plato"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  plato-db-data:

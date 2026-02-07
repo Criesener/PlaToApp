@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: plato-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: plato
+      POSTGRES_PASSWORD: plato
+      POSTGRES_DB: plato
+    ports:
+      - "5432:5432"
+    volumes:
+      - plato-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plato"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: plato-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql://plato:plato@db:5432/plato?schema=public"
+      JWT_SECRET: "${JWT_SECRET:-dev-jwt-secret-change-in-production}"
+      JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET:-dev-refresh-secret-change-in-production}"
+      JWT_EXPIRATION: "15m"
+      JWT_REFRESH_EXPIRATION: "7d"
+      SMTP_HOST: "${SMTP_HOST:-localhost}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASS: "${SMTP_PASS:-}"
+      SMTP_FROM: "${SMTP_FROM:-noreply@plato.local}"
+      SUPERADMIN_EMAIL: "${SUPERADMIN_EMAIL:-admin@plato.local}"
+      SUPERADMIN_PASSWORD: "${SUPERADMIN_PASSWORD:-admin123}"
+    ports:
+      - "3001:3001"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: plato-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  plato-db-data:

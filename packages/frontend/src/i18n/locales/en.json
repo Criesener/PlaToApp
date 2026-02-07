@@ -1,0 +1,85 @@
+{
+  "common": {
+    "appName": "PlaTo",
+    "loading": "Loading...",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "create": "Create",
+    "search": "Search",
+    "confirm": "Confirm",
+    "back": "Back",
+    "next": "Next",
+    "yes": "Yes",
+    "no": "No",
+    "error": "Error",
+    "success": "Success",
+    "noData": "No data available",
+    "actions": "Actions"
+  },
+  "auth": {
+    "login": "Login",
+    "logout": "Logout",
+    "register": "Register",
+    "email": "Email",
+    "password": "Password",
+    "firstName": "First Name",
+    "lastName": "Last Name",
+    "loginTitle": "Sign in to PlaTo",
+    "loginButton": "Sign In",
+    "loginError": "Invalid email or password",
+    "registerTitle": "Create Account",
+    "registerButton": "Create Account",
+    "forgotPassword": "Forgot Password?",
+    "noAccount": "Don't have an account?",
+    "hasAccount": "Already have an account?"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "businesses": "Businesses",
+    "locations": "Locations",
+    "employees": "Employees",
+    "scheduling": "Scheduling",
+    "absences": "Absences",
+    "profile": "Profile",
+    "settings": "Settings"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "adminLocations": "My Admin Locations",
+    "employeeLocations": "My Employee Locations",
+    "noLocations": "No locations assigned"
+  },
+  "user": {
+    "profile": "Profile",
+    "changePassword": "Change Password",
+    "currentPassword": "Current Password",
+    "newPassword": "New Password",
+    "language": "Language",
+    "german": "German",
+    "english": "English"
+  },
+  "business": {
+    "name": "Business Name",
+    "crossVisibility": "Cross-Business Visibility",
+    "admins": "Administrators"
+  },
+  "location": {
+    "name": "Location Name",
+    "address": "Address",
+    "visibility": "Visibility",
+    "public": "Public",
+    "internal": "Internal",
+    "private": "Private",
+    "weekStartDay": "Week Starts On",
+    "monday": "Monday",
+    "sunday": "Sunday",
+    "maxHours": "Max Hours/Day",
+    "maxDeployments": "Max Deployments/Day",
+    "critical": "Critical",
+    "operatingIntervals": "Operating Intervals",
+    "exceptions": "Exceptions",
+    "selectBusiness": "Select Business"
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "common": {
+    "appName": "PlaTo",
+    "loading": "Laden...",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "delete": "Löschen",
+    "edit": "Bearbeiten",
+    "create": "Erstellen",
+    "search": "Suchen",
+    "confirm": "Bestätigen",
+    "back": "Zurück",
+    "next": "Weiter",
+    "yes": "Ja",
+    "no": "Nein",
+    "error": "Fehler",
+    "success": "Erfolg",
+    "noData": "Keine Daten vorhanden",
+    "actions": "Aktionen"
+  },
+  "auth": {
+    "login": "Anmelden",
+    "logout": "Abmelden",
+    "register": "Registrieren",
+    "email": "E-Mail",
+    "password": "Passwort",
+    "firstName": "Vorname",
+    "lastName": "Nachname",
+    "loginTitle": "Bei PlaTo anmelden",
+    "loginButton": "Anmelden",
+    "loginError": "Ungültige E-Mail oder Passwort",
+    "registerTitle": "Konto erstellen",
+    "registerButton": "Konto erstellen",
+    "forgotPassword": "Passwort vergessen?",
+    "noAccount": "Noch kein Konto?",
+    "hasAccount": "Bereits ein Konto?"
+  },
+  "nav": {
+    "dashboard": "Übersicht",
+    "businesses": "Unternehmen",
+    "locations": "Standorte",
+    "employees": "Mitarbeiter",
+    "scheduling": "Planung",
+    "absences": "Abwesenheiten",
+    "profile": "Profil",
+    "settings": "Einstellungen"
+  },
+  "dashboard": {
+    "title": "Übersicht",
+    "adminLocations": "Meine Admin-Standorte",
+    "employeeLocations": "Meine Mitarbeiter-Standorte",
+    "noLocations": "Keine Standorte zugewiesen"
+  },
+  "user": {
+    "profile": "Profil",
+    "changePassword": "Passwort ändern",
+    "currentPassword": "Aktuelles Passwort",
+    "newPassword": "Neues Passwort",
+    "language": "Sprache",
+    "german": "Deutsch",
+    "english": "Englisch"
+  },
+  "business": {
+    "name": "Unternehmensname",
+    "crossVisibility": "Unternehmensübergreifende Sichtbarkeit",
+    "admins": "Administratoren"
+  },
+  "location": {
+    "name": "Standortname",
+    "address": "Adresse",
+    "visibility": "Sichtbarkeit",
+    "public": "Öffentlich",
+    "internal": "Intern",
+    "private": "Privat",
+    "weekStartDay": "Woche beginnt am",
+    "monday": "Montag",
+    "sunday": "Sonntag",
+    "maxHours": "Max. Stunden/Tag",
+    "maxDeployments": "Max. Einsätze/Tag",
+    "critical": "Kritisch",
+    "operatingIntervals": "Betriebszeiten",
+    "exceptions": "Ausnahmen",
+    "selectBusiness": "Unternehmen auswählen"
+  }
+}
