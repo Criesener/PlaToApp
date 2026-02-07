@@ -53,7 +53,9 @@
     "employeeLocations": "My Employee Locations",
     "totalLocations": "Total Locations",
     "businessRoles": "My Business Roles",
-    "noLocations": "No locations assigned"
+    "noLocations": "No locations assigned",
+    "superAdmin": "Role",
+    "fullAccess": "SuperAdmin — Full Access"
   },
   "user": {
     "profile": "Profile",

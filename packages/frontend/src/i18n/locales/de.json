@@ -53,7 +53,9 @@
     "employeeLocations": "Meine Mitarbeiter-Standorte",
     "totalLocations": "Standorte gesamt",
     "businessRoles": "Meine Unternehmensrollen",
-    "noLocations": "Keine Standorte zugewiesen"
+    "noLocations": "Keine Standorte zugewiesen",
+    "superAdmin": "Rolle",
+    "fullAccess": "SuperAdmin — Vollzugriff"
   },
   "user": {
     "profile": "Profil",
