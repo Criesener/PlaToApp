@@ -7,6 +7,7 @@ import { LoginPage } from './pages/Login';
 import { DashboardPage } from './pages/Dashboard';
 import { BusinessesPage } from './pages/Businesses';
 import { LocationsPage } from './pages/Locations';
+import { EmployeesPage } from './pages/Employees';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -34,7 +35,7 @@ function App() {
               <Route index element={<DashboardPage />} />
               <Route path="/businesses" element={<BusinessesPage />} />
               <Route path="/locations" element={<LocationsPage />} />
-              {/* More routes will be added as features are built */}
+              <Route path="/employees" element={<EmployeesPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

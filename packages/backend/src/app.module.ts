@@ -5,6 +5,8 @@ import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { BusinessModule } from './modules/business/business.module';
 import { LocationModule } from './modules/location/location.module';
+import { EmployeeModule } from './modules/employee/employee.module';
+import { AbsenceModule } from './modules/absence/absence.module';
 
 @Module({
   imports: [
@@ -14,6 +16,8 @@ import { LocationModule } from './modules/location/location.module';
     UsersModule,
     BusinessModule,
     LocationModule,
+    EmployeeModule,
+    AbsenceModule,
   ],
 })
 export class AppModule {}
