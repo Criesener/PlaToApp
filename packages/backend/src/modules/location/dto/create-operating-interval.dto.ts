@@ -1,4 +1,4 @@
-import { IsInt, IsString, Matches, IsOptional, IsNumber, Min, Max } from 'class-validator';
+import { IsInt, IsString, Matches, IsOptional, IsNumber, IsBoolean, Min, Max } from 'class-validator';
 
 export class CreateOperatingIntervalDto {
   @IsInt()
@@ -18,4 +18,8 @@ export class CreateOperatingIntervalDto {
   @Min(1)
   @IsOptional()
   requiredPersonnel?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  isCritical?: boolean;
 }

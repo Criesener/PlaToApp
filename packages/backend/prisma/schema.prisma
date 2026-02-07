@@ -93,7 +93,6 @@ model Location {
   visibility               LocationVisibility @default(PRIVATE)
   maxDeploymentHoursPerDay Decimal?           @map("max_deployment_hours_per_day") @db.Decimal(4, 1)
   maxDeploymentsPerDay     Int                @default(1) @map("max_deployments_per_day")
-  isCritical               Boolean            @default(false) @map("is_critical")
   weekStartDay             WeekStartDay       @default(MONDAY) @map("week_start_day")
   createdAt                DateTime           @default(now()) @map("created_at")
   updatedAt                DateTime           @updatedAt @map("updated_at")
@@ -219,12 +218,13 @@ model Vacation {
 // ─── LOCATION OPERATING INTERVALS & EXCEPTIONS ──────────────────
 
 model LocationOperatingInterval {
-  id                String @id @default(uuid())
-  locationId        String @map("location_id")
-  dayOfWeek         Int    @map("day_of_week") // 0=Sunday, 1=Monday, ..., 6=Saturday
-  startTime         String @map("start_time") // "HH:mm" format
-  endTime           String @map("end_time") // "HH:mm" format
-  requiredPersonnel Int    @default(1) @map("required_personnel")
+  id                String  @id @default(uuid())
+  locationId        String  @map("location_id")
+  dayOfWeek         Int     @map("day_of_week") // 0=Sunday, 1=Monday, ..., 6=Saturday
+  startTime         String  @map("start_time") // "HH:mm" format
+  endTime           String  @map("end_time") // "HH:mm" format
+  requiredPersonnel Int     @default(1) @map("required_personnel")
+  isCritical        Boolean @default(false) @map("is_critical")
 
   location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
 
@@ -246,11 +246,12 @@ model LocationException {
 }
 
 model LocationExceptionInterval {
-  id                  String @id @default(uuid())
-  locationExceptionId String @map("location_exception_id")
-  startTime           String @map("start_time")
-  endTime             String @map("end_time")
-  requiredPersonnel   Int    @default(1) @map("required_personnel")
+  id                  String  @id @default(uuid())
+  locationExceptionId String  @map("location_exception_id")
+  startTime           String  @map("start_time")
+  endTime             String  @map("end_time")
+  requiredPersonnel   Int     @default(1) @map("required_personnel")
+  isCritical          Boolean @default(false) @map("is_critical")
 
   exception LocationException @relation(fields: [locationExceptionId], references: [id], onDelete: Cascade)
 

@@ -51,7 +51,6 @@ export class LocationService {
         visibility: (dto.visibility as LocationVisibility) ?? 'PRIVATE',
         maxDeploymentHoursPerDay: dto.maxDeploymentHoursPerDay,
         maxDeploymentsPerDay: dto.maxDeploymentsPerDay ?? 1,
-        isCritical: dto.isCritical ?? false,
         weekStartDay: (dto.weekStartDay as WeekStartDay) ?? 'MONDAY',
       },
     });
@@ -92,6 +91,7 @@ export class LocationService {
         startTime: dto.startTime,
         endTime: dto.endTime,
         requiredPersonnel: dto.requiredPersonnel ?? 1,
+        isCritical: dto.isCritical ?? false,
       },
     });
   }
@@ -125,6 +125,7 @@ export class LocationService {
                 startTime: i.startTime,
                 endTime: i.endTime,
                 requiredPersonnel: i.requiredPersonnel ?? 1,
+                isCritical: i.isCritical ?? false,
               })),
             }
           : undefined,

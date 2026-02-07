@@ -6,6 +6,7 @@ export interface OperatingInterval {
   startTime: string;
   endTime: string;
   requiredPersonnel: number;
+  isCritical: boolean;
 }
 
 export interface LocationException {
@@ -18,6 +19,7 @@ export interface LocationException {
     startTime: string;
     endTime: string;
     requiredPersonnel: number;
+    isCritical: boolean;
   }>;
 }
 
@@ -29,7 +31,6 @@ export interface LocationBase {
   visibility: LocationVisibilityType;
   maxDeploymentHoursPerDay: number | null;
   maxDeploymentsPerDay: number;
-  isCritical: boolean;
   weekStartDay: WeekStartDayType;
   createdAt: string;
   updatedAt: string;
@@ -47,7 +48,6 @@ export interface CreateLocationDto {
   visibility?: LocationVisibilityType;
   maxDeploymentHoursPerDay?: number;
   maxDeploymentsPerDay?: number;
-  isCritical?: boolean;
   weekStartDay?: WeekStartDayType;
 }
 
@@ -57,7 +57,6 @@ export interface UpdateLocationDto {
   visibility?: LocationVisibilityType;
   maxDeploymentHoursPerDay?: number | null;
   maxDeploymentsPerDay?: number;
-  isCritical?: boolean;
   weekStartDay?: WeekStartDayType;
 }
 
@@ -66,6 +65,7 @@ export interface CreateOperatingIntervalDto {
   startTime: string;
   endTime: string;
   requiredPersonnel?: number;
+  isCritical?: boolean;
 }
 
 export interface CreateLocationExceptionDto {
@@ -76,5 +76,6 @@ export interface CreateLocationExceptionDto {
     startTime: string;
     endTime: string;
     requiredPersonnel?: number;
+    isCritical?: boolean;
   }>;
 }

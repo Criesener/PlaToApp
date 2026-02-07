@@ -1,4 +1,4 @@
-import { IsString, MinLength, MaxLength, IsOptional, IsEnum, IsNumber, IsBoolean, Min } from 'class-validator';
+import { IsString, MinLength, MaxLength, IsOptional, IsEnum, IsNumber, Min } from 'class-validator';
 
 export class UpdateLocationDto {
   @IsString()
@@ -24,10 +24,6 @@ export class UpdateLocationDto {
   @Min(1)
   @IsOptional()
   maxDeploymentsPerDay?: number;
-
-  @IsBoolean()
-  @IsOptional()
-  isCritical?: boolean;
 
   @IsEnum(['MONDAY', 'SUNDAY'])
   @IsOptional()

@@ -14,6 +14,10 @@ class ExceptionIntervalDto {
   @Min(1)
   @IsOptional()
   requiredPersonnel?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  isCritical?: boolean;
 }
 
 export class CreateExceptionDto {

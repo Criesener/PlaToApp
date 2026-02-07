@@ -8,7 +8,6 @@ export interface LocationData {
   visibility: string;
   maxDeploymentHoursPerDay: number | null;
   maxDeploymentsPerDay: number;
-  isCritical: boolean;
   weekStartDay: string;
   createdAt: string;
   updatedAt: string;
@@ -20,6 +19,7 @@ export interface OperatingInterval {
   startTime: string;
   endTime: string;
   requiredPersonnel: number;
+  isCritical: boolean;
 }
 
 export interface LocationException {
@@ -27,7 +27,7 @@ export interface LocationException {
   date: string;
   isClosed: boolean;
   note: string | null;
-  intervals: Array<{ id: string; startTime: string; endTime: string; requiredPersonnel: number }>;
+  intervals: Array<{ id: string; startTime: string; endTime: string; requiredPersonnel: number; isCritical: boolean }>;
 }
 
 export const locationsApi = {
@@ -39,11 +39,11 @@ export const locationsApi = {
   update: (id: string, data: Partial<LocationData>) =>
     api.patch<LocationData>(`/locations/${id}`, data).then((r) => r.data),
   delete: (id: string) => api.delete(`/locations/${id}`),
-  addInterval: (locationId: string, data: { dayOfWeek: number; startTime: string; endTime: string; requiredPersonnel?: number }) =>
+  addInterval: (locationId: string, data: { dayOfWeek: number; startTime: string; endTime: string; requiredPersonnel?: number; isCritical?: boolean }) =>
     api.post<OperatingInterval>(`/locations/${locationId}/intervals`, data).then((r) => r.data),
   removeInterval: (intervalId: string) =>
     api.delete(`/locations/intervals/${intervalId}`),
-  addException: (locationId: string, data: { date: string; isClosed: boolean; note?: string; intervals?: Array<{ startTime: string; endTime: string; requiredPersonnel?: number }> }) =>
+  addException: (locationId: string, data: { date: string; isClosed: boolean; note?: string; intervals?: Array<{ startTime: string; endTime: string; requiredPersonnel?: number; isCritical?: boolean }> }) =>
     api.post<LocationException>(`/locations/${locationId}/exceptions`, data).then((r) => r.data),
   removeException: (exceptionId: string) =>
     api.delete(`/locations/exceptions/${exceptionId}`),

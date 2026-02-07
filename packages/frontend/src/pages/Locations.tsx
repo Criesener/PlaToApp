@@ -17,7 +17,6 @@ export function LocationsPage() {
     weekStartDay: 'MONDAY',
     maxDeploymentHoursPerDay: '',
     maxDeploymentsPerDay: '1',
-    isCritical: false,
   });
 
   const { data: businesses } = useQuery({
@@ -71,7 +70,6 @@ export function LocationsPage() {
       weekStartDay: 'MONDAY',
       maxDeploymentHoursPerDay: '',
       maxDeploymentsPerDay: '1',
-      isCritical: false,
     });
   };
 
@@ -87,7 +85,6 @@ export function LocationsPage() {
         ? parseFloat(formData.maxDeploymentHoursPerDay)
         : null,
       maxDeploymentsPerDay: parseInt(formData.maxDeploymentsPerDay, 10),
-      isCritical: formData.isCritical,
     };
 
     if (editLocation) {
@@ -107,7 +104,6 @@ export function LocationsPage() {
       weekStartDay: location.weekStartDay,
       maxDeploymentHoursPerDay: location.maxDeploymentHoursPerDay?.toString() || '',
       maxDeploymentsPerDay: location.maxDeploymentsPerDay.toString(),
-      isCritical: location.isCritical,
     });
   };
 
@@ -245,19 +241,6 @@ export function LocationsPage() {
               />
             </div>
 
-            <div className="flex items-center">
-              <input
-                type="checkbox"
-                id="isCritical"
-                checked={formData.isCritical}
-                onChange={(e) => setFormData({ ...formData, isCritical: e.target.checked })}
-                className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-              />
-              <label htmlFor="isCritical" className="ml-2 text-sm font-medium text-gray-700">
-                {t('location.critical')}
-              </label>
-            </div>
-
             <div className="md:col-span-2 flex gap-2 justify-end">
               <button
                 type="button"
@@ -300,9 +283,6 @@ export function LocationsPage() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                     {t('location.visibility')}
                   </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">
-                    {t('location.critical')}
-                  </th>
                   <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">
                     {t('common.actions')}
                   </th>
@@ -315,13 +295,6 @@ export function LocationsPage() {
                     <td className="px-6 py-4 text-sm text-gray-500">{loc.address || '-'}</td>
                     <td className="px-6 py-4 text-sm text-gray-500">
                       {t(`location.${loc.visibility.toLowerCase()}`)}
-                    </td>
-                    <td className="px-6 py-4 text-sm text-center">
-                      {loc.isCritical && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800">
-                          {t('location.critical')}
-                        </span>
-                      )}
                     </td>
                     <td className="px-6 py-4 text-right space-x-2">
                       <button
