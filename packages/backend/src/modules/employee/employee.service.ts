@@ -18,6 +18,8 @@ export class EmployeeService {
             },
           },
         },
+        availabilities: { orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }] },
+        user: { select: { id: true, email: true, firstName: true, lastName: true } },
       },
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
     });
