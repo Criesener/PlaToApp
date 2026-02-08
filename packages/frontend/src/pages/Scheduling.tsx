@@ -24,6 +24,7 @@ export function SchedulingPage() {
   const [newWeekDate, setNewWeekDate] = useState('');
   const [conflicts, setConflicts] = useState<ConflictInfo[]>([]);
   const [dragEmployee, setDragEmployee] = useState<{ id: string; name: string } | null>(null);
+  const [hoveredEmployeeId, setHoveredEmployeeId] = useState<string | null>(null);
 
   // Fetch businesses and locations
   const { data: businesses } = useQuery({
@@ -335,8 +336,16 @@ export function SchedulingPage() {
                       {slots.map((slot) => (
                         <div
                           key={slot.id}
-                          className={`border rounded-md p-2 text-xs ${STATUS_COLORS[slot.status]} ${
+                          className={`border rounded-md p-2 text-xs transition-all duration-150 ${STATUS_COLORS[slot.status]} ${
                             !slot.assignedEmployeeId ? 'border-dashed' : ''
+                          } ${
+                            hoveredEmployeeId && slot.assignedEmployeeId === hoveredEmployeeId
+                              ? 'ring-2 ring-indigo-500 shadow-md scale-[1.02]'
+                              : ''
+                          } ${
+                            hoveredEmployeeId && slot.assignedEmployeeId && slot.assignedEmployeeId !== hoveredEmployeeId
+                              ? 'opacity-40'
+                              : ''
                           }`}
                           onDragOver={(e) => {
                             e.preventDefault();
@@ -359,8 +368,12 @@ export function SchedulingPage() {
                           </div>
 
                           {slot.assignedEmployee ? (
-                            <div className="flex items-center justify-between">
-                              <span>{slot.assignedEmployee.firstName} {slot.assignedEmployee.lastName}</span>
+                            <div
+                              className="flex items-center justify-between"
+                              onMouseEnter={() => setHoveredEmployeeId(slot.assignedEmployeeId)}
+                              onMouseLeave={() => setHoveredEmployeeId(null)}
+                            >
+                              <span className="cursor-default">{slot.assignedEmployee.firstName} {slot.assignedEmployee.lastName}</span>
                               <button
                                 onClick={() => assignSlotMutation.mutate({ slotId: slot.id, employeeId: null })}
                                 className="text-red-500 hover:text-red-700 ml-1"
@@ -445,7 +458,13 @@ export function SchedulingPage() {
                     draggable
                     onDragStart={() => handleDragStart(emp)}
                     onDragEnd={() => setDragEmployee(null)}
-                    className="flex items-center justify-between p-2 bg-gray-50 rounded border border-gray-200 cursor-grab hover:bg-gray-100 text-sm"
+                    onMouseEnter={() => setHoveredEmployeeId(emp.id)}
+                    onMouseLeave={() => setHoveredEmployeeId(null)}
+                    className={`flex items-center justify-between p-2 rounded border cursor-grab text-sm transition-all duration-150 ${
+                      hoveredEmployeeId === emp.id
+                        ? 'bg-indigo-50 border-indigo-400 ring-2 ring-indigo-400'
+                        : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
+                    }`}
                   >
                     <span>{emp.firstName} {emp.lastName}</span>
                     <span className="text-xs text-gray-500">
