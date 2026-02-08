@@ -168,6 +168,15 @@ export class EmployeeService {
     if (dto.startTime >= dto.endTime) {
       throw new BadRequestException('startTime must be before endTime');
     }
+    const existing = await this.prisma.employeeAvailability.findFirst({
+      where: {
+        employeeId,
+        dayOfWeek: dto.dayOfWeek,
+        startTime: dto.startTime,
+        endTime: dto.endTime,
+      },
+    });
+    if (existing) return existing;
     return this.prisma.employeeAvailability.create({
       data: {
         employeeId,
