@@ -679,9 +679,12 @@ function EmployeeAbsenceSection({ employeeId }: { employeeId: string }) {
     note: '',
   });
 
+  const [absError, setAbsError] = useState('');
+  const [vacError, setVacError] = useState('');
+
   // We need absence types — use the first assigned location's types as a starting point
   const { data: absenceTypes } = useQuery({
-    queryKey: ['absence-types-all'],
+    queryKey: ['absence-types', employeeId],
     queryFn: async () => {
       // Get employee detail to find their locations
       const emp = await employeesApi.get(employeeId);
@@ -707,9 +710,14 @@ function EmployeeAbsenceSection({ employeeId }: { employeeId: string }) {
   const createAbsenceMutation = useMutation({
     mutationFn: (data: Parameters<typeof absencesApi.create>[0]) => absencesApi.create(data),
     onSuccess: () => {
+      setAbsError('');
       queryClient.invalidateQueries({ queryKey: ['absences', employeeId] });
       setShowAbsenceForm(false);
       setAbsForm({ absenceTypeId: '', startDate: '', endDate: '', startTime: '', endTime: '', isHalfDay: false, note: '' });
+    },
+    onError: (err: any) => {
+      const msg = err?.response?.data?.message || err?.message || t('common.error');
+      setAbsError(msg);
     },
   });
 
@@ -721,9 +729,14 @@ function EmployeeAbsenceSection({ employeeId }: { employeeId: string }) {
   const createVacationMutation = useMutation({
     mutationFn: (data: Parameters<typeof absencesApi.createVacation>[0]) => absencesApi.createVacation(data),
     onSuccess: () => {
+      setVacError('');
       queryClient.invalidateQueries({ queryKey: ['vacations', employeeId] });
       setShowVacationForm(false);
       setVacForm({ startDate: '', endDate: '', isHalfDayStart: false, isHalfDayEnd: false, note: '' });
+    },
+    onError: (err: any) => {
+      const msg = err?.response?.data?.message || err?.message || t('common.error');
+      setVacError(msg);
     },
   });
 
@@ -835,6 +848,10 @@ function EmployeeAbsenceSection({ employeeId }: { employeeId: string }) {
                 {t('common.save')}
               </button>
             </div>
+            {absError && <p className="text-red-600 text-sm mt-1">{absError}</p>}
+            {(!absenceTypes || absenceTypes.length === 0) && (
+              <p className="text-amber-600 text-sm mt-1">{t('absence.noTypesConfigured')}</p>
+            )}
           </div>
         )}
 
@@ -946,6 +963,7 @@ function EmployeeAbsenceSection({ employeeId }: { employeeId: string }) {
             >
               {t('common.save')}
             </button>
+            {vacError && <p className="text-red-600 text-sm mt-1">{vacError}</p>}
           </div>
         )}
 

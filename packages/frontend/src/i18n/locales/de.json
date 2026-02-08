@@ -143,7 +143,8 @@
     "isDefault": "Standard",
     "addType": "Abwesenheitsart hinzufügen",
     "addAbsence": "Abwesenheit hinzufügen",
-    "addVacation": "Urlaub hinzufügen"
+    "addVacation": "Urlaub hinzufügen",
+    "noTypesConfigured": "Keine Abwesenheitsarten konfiguriert. Bitte zuerst Abwesenheitsarten in der Standortverwaltung anlegen."
   },
   "schedule": {
     "weekPlan": "Wochenplan",
@@ -171,7 +172,8 @@
     "statusAssigned": "Zugeordnet",
     "statusAutoSuggested": "Auto-Vorschlag",
     "statusSelfSuggested": "Eigenvorschlag",
-    "statusConflict": "Konflikt"
+    "statusConflict": "Konflikt",
+    "noAbsencesOrVacations": "Keine Abwesenheiten oder Urlaube eingetragen"
   },
   "publicSchedule": {
     "title": "Öffentlicher Dienstplan",

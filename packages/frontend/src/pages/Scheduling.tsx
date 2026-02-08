@@ -4,9 +4,19 @@ import { useTranslation } from 'react-i18next';
 import { schedulingApi, type WeekPlanSlot, type ConflictInfo } from '../services/scheduling';
 import { locationsApi } from '../services/locations';
 import { businessesApi } from '../services/businesses';
+import { absencesApi, type Absence, type Vacation } from '../services/absences';
 import api from '../services/api';
 
 const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const DAY_LABELS_SHORT: Record<number, string> = { 0: 'So', 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr', 6: 'Sa' };
+
+interface SidebarEmployee {
+  id: string;
+  firstName: string;
+  lastName: string;
+  maxDeployableHours: number | null;
+  availabilities: Array<{ dayOfWeek: number; startTime: string; endTime: string }>;
+}
 
 const STATUS_COLORS: Record<string, string> = {
   UNASSIGNED: 'bg-gray-100 border-gray-300 text-gray-500',
@@ -56,15 +66,47 @@ export function SchedulingPage() {
     enabled: !!selectedPlanId,
   });
 
-  // Fetch location employees for sidebar
+  // Fetch location employees for sidebar (includes availabilities)
   const { data: locationEmployees } = useQuery({
     queryKey: ['location-employees', selectedLocationId],
     queryFn: async () => {
       const response = await api.get(`/employees?locationId=${selectedLocationId}`);
-      return response.data as Array<{ id: string; firstName: string; lastName: string }>;
+      return response.data as SidebarEmployee[];
     },
     enabled: !!selectedLocationId,
   });
+
+  // Fetch absences and vacations for all employees at this location
+  const { data: locationAbsences } = useQuery({
+    queryKey: ['location-absences', selectedLocationId],
+    queryFn: () => absencesApi.listByLocation(selectedLocationId),
+    enabled: !!selectedLocationId,
+  });
+
+  const { data: locationVacations } = useQuery({
+    queryKey: ['location-vacations', selectedLocationId],
+    queryFn: async () => {
+      if (!locationEmployees) return [];
+      const results = await Promise.all(
+        locationEmployees.map((emp) => absencesApi.listVacationsByEmployee(emp.id)),
+      );
+      return results.flat();
+    },
+    enabled: !!selectedLocationId && !!locationEmployees && locationEmployees.length > 0,
+  });
+
+  // Group absences and vacations by employee
+  const absencesByEmployee = (locationAbsences || []).reduce((acc, abs) => {
+    if (!acc[abs.employeeId]) acc[abs.employeeId] = [];
+    acc[abs.employeeId].push(abs);
+    return acc;
+  }, {} as Record<string, Absence[]>);
+
+  const vacationsByEmployee = (locationVacations || []).reduce((acc, vac) => {
+    if (!acc[vac.employeeId]) acc[vac.employeeId] = [];
+    acc[vac.employeeId].push(vac);
+    return acc;
+  }, {} as Record<string, Vacation[]>);
 
   // Mutations
   const createPlanMutation = useMutation({
@@ -452,26 +494,107 @@ export function SchedulingPage() {
             <div className="bg-white rounded-lg shadow p-4 sticky top-4">
               <h3 className="text-sm font-semibold text-gray-700 mb-3">{t('nav.employees')}</h3>
               <div className="space-y-2">
-                {locationEmployees?.map((emp) => (
-                  <div
-                    key={emp.id}
-                    draggable
-                    onDragStart={() => handleDragStart(emp)}
-                    onDragEnd={() => setDragEmployee(null)}
-                    onMouseEnter={() => setHoveredEmployeeId(emp.id)}
-                    onMouseLeave={() => setHoveredEmployeeId(null)}
-                    className={`flex items-center justify-between p-2 rounded border cursor-grab text-sm transition-all duration-150 ${
-                      hoveredEmployeeId === emp.id
-                        ? 'bg-indigo-50 border-indigo-400 ring-2 ring-indigo-400'
-                        : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
-                    }`}
-                  >
-                    <span>{emp.firstName} {emp.lastName}</span>
-                    <span className="text-xs text-gray-500">
-                      {(employeeHours[emp.id] || 0).toFixed(1)}h
-                    </span>
-                  </div>
-                ))}
+                {locationEmployees?.map((emp) => {
+                  const empAbsences = absencesByEmployee[emp.id] || [];
+                  const empVacations = vacationsByEmployee[emp.id] || [];
+                  return (
+                    <div
+                      key={emp.id}
+                      className="relative"
+                      onMouseEnter={() => setHoveredEmployeeId(emp.id)}
+                      onMouseLeave={() => setHoveredEmployeeId(null)}
+                    >
+                      <div
+                        draggable
+                        onDragStart={() => handleDragStart(emp)}
+                        onDragEnd={() => setDragEmployee(null)}
+                        className={`flex items-center justify-between p-2 rounded border cursor-grab text-sm transition-all duration-150 ${
+                          hoveredEmployeeId === emp.id
+                            ? 'bg-indigo-50 border-indigo-400 ring-2 ring-indigo-400'
+                            : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
+                        }`}
+                      >
+                        <span>{emp.firstName} {emp.lastName}</span>
+                        <span className="text-xs text-gray-500">
+                          {(employeeHours[emp.id] || 0).toFixed(1)}h
+                        </span>
+                      </div>
+
+                      {/* Hover Popup */}
+                      {hoveredEmployeeId === emp.id && (
+                        <div className="absolute left-full top-0 ml-2 w-72 bg-white border border-gray-200 rounded-lg shadow-xl p-3 z-50 text-xs pointer-events-none">
+                          <div className="font-semibold text-sm text-gray-900 mb-2">
+                            {emp.firstName} {emp.lastName}
+                            {emp.maxDeployableHours != null && (
+                              <span className="text-gray-500 font-normal ml-1">(max {emp.maxDeployableHours}h)</span>
+                            )}
+                          </div>
+
+                          {/* Availabilities */}
+                          <div className="mb-2">
+                            <div className="font-semibold text-gray-600 mb-1">{t('employee.availability')}</div>
+                            {emp.availabilities.length > 0 ? (
+                              <div className="space-y-0.5">
+                                {emp.availabilities.map((av, i) => (
+                                  <div key={i} className="flex items-center gap-1.5 text-gray-700">
+                                    <span className="w-5 font-medium text-gray-500">{DAY_LABELS_SHORT[av.dayOfWeek]}</span>
+                                    <span>{av.startTime} - {av.endTime}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="text-gray-400 italic">{t('common.noData')}</div>
+                            )}
+                          </div>
+
+                          {/* Absences */}
+                          {empAbsences.length > 0 && (
+                            <div className="mb-2">
+                              <div className="font-semibold text-gray-600 mb-1">{t('absence.absences')}</div>
+                              <div className="space-y-0.5">
+                                {empAbsences.map((abs) => (
+                                  <div key={abs.id} className="flex items-center gap-1.5 text-gray-700">
+                                    <span
+                                      className="w-2 h-2 rounded-full flex-shrink-0"
+                                      style={{ backgroundColor: abs.absenceType?.color || '#6B7280' }}
+                                    />
+                                    <span className="font-medium">{abs.absenceType?.name}</span>
+                                    <span className="text-gray-500">
+                                      {abs.startDate.slice(0, 10)}
+                                      {abs.startDate.slice(0, 10) !== abs.endDate.slice(0, 10) && ` - ${abs.endDate.slice(0, 10)}`}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Vacations */}
+                          {empVacations.length > 0 && (
+                            <div>
+                              <div className="font-semibold text-gray-600 mb-1">{t('absence.vacations')}</div>
+                              <div className="space-y-0.5">
+                                {empVacations.map((vac) => (
+                                  <div key={vac.id} className="flex items-center gap-1.5 text-gray-700">
+                                    <span className="w-2 h-2 rounded-full flex-shrink-0 bg-blue-400" />
+                                    <span className="text-gray-500">
+                                      {vac.startDate.slice(0, 10)} - {vac.endDate.slice(0, 10)}
+                                    </span>
+                                    {vac.note && <span className="text-gray-400">({vac.note})</span>}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {empAbsences.length === 0 && empVacations.length === 0 && (
+                            <div className="text-gray-400 italic text-[11px]">{t('schedule.noAbsencesOrVacations')}</div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
                 {(!locationEmployees || locationEmployees.length === 0) && (
                   <div className="text-xs text-gray-400">{t('common.noData')}</div>
                 )}

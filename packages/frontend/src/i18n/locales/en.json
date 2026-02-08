@@ -143,7 +143,8 @@
     "isDefault": "Default",
     "addType": "Add Absence Type",
     "addAbsence": "Add Absence",
-    "addVacation": "Add Vacation"
+    "addVacation": "Add Vacation",
+    "noTypesConfigured": "No absence types configured. Please create absence types in location management first."
   },
   "schedule": {
     "weekPlan": "Week Plan",
@@ -171,7 +172,8 @@
     "statusAssigned": "Assigned",
     "statusAutoSuggested": "Auto-Suggested",
     "statusSelfSuggested": "Self-Suggested",
-    "statusConflict": "Conflict"
+    "statusConflict": "Conflict",
+    "noAbsencesOrVacations": "No absences or vacations recorded"
   },
   "publicSchedule": {
     "title": "Public Schedule",
