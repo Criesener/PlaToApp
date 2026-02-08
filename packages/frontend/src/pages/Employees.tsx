@@ -250,8 +250,8 @@ export function EmployeesPage() {
               </label>
             </div>
 
-            {/* Location assignment (create only) */}
-            {!editEmployee && allLocations && allLocations.length > 0 && (
+            {/* Location assignment */}
+            {allLocations && allLocations.length > 0 && (
               <div className="md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   {t('employee.assignLocations')}
@@ -261,7 +261,24 @@ export function EmployeesPage() {
                     <button
                       key={loc.id}
                       type="button"
-                      onClick={() => toggleLocationId(loc.id)}
+                      onClick={() => {
+                        if (editEmployee) {
+                          // In edit mode, immediately assign/remove via API
+                          if (formData.locationIds.includes(loc.id)) {
+                            removeLocationMutation.mutate(
+                              { employeeId: editEmployee.id, locationId: loc.id },
+                              { onSuccess: () => toggleLocationId(loc.id) },
+                            );
+                          } else {
+                            assignLocationMutation.mutate(
+                              { employeeId: editEmployee.id, locationId: loc.id },
+                              { onSuccess: () => toggleLocationId(loc.id) },
+                            );
+                          }
+                        } else {
+                          toggleLocationId(loc.id);
+                        }
+                      }}
                       className={`px-3 py-1 rounded-full text-xs font-medium border ${
                         formData.locationIds.includes(loc.id)
                           ? 'bg-blue-100 text-blue-800 border-blue-300'
