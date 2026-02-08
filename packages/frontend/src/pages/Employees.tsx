@@ -384,6 +384,12 @@ export function EmployeesPage() {
                 </td>
                 <td className="px-6 py-4 text-right space-x-2">
                   <button
+                    onClick={() => handleDetail(emp)}
+                    className="text-green-600 hover:text-green-800 text-sm"
+                  >
+                    {t('employee.details')}
+                  </button>
+                  <button
                     onClick={() => handleEdit(emp)}
                     className="text-blue-600 hover:text-blue-800 text-sm"
                   >
