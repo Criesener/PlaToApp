@@ -323,6 +323,7 @@ export function EmployeesPage() {
           onRemoveLocation={(locationId) =>
             removeLocationMutation.mutate({ employeeId: detailEmployee.id, locationId })
           }
+          onRefresh={() => employeesApi.get(detailEmployee.id).then(setDetailEmployee)}
         />
       )}
 
@@ -426,12 +427,14 @@ function EmployeeDetailPanel({
   onClose,
   onAssignLocation,
   onRemoveLocation,
+  onRefresh,
 }: {
   employee: Employee;
   allLocations: Array<{ id: string; name: string; businessName: string }>;
   onClose: () => void;
   onAssignLocation: (locationId: string) => void;
   onRemoveLocation: (locationId: string) => void;
+  onRefresh: () => void;
 }) {
   const { t } = useTranslation();
   const [assignLocationId, setAssignLocationId] = useState('');
@@ -442,12 +445,18 @@ function EmployeeDetailPanel({
   const addAvailabilityMutation = useMutation({
     mutationFn: (data: { dayOfWeek: number; startTime: string; endTime: string }) =>
       employeesApi.addAvailability(employee.id, data),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['employees'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['employees'] });
+      onRefresh();
+    },
   });
 
   const removeAvailabilityMutation = useMutation({
     mutationFn: (availabilityId: string) => employeesApi.removeAvailability(availabilityId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['employees'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['employees'] });
+      onRefresh();
+    },
   });
 
   const assignedLocationIds = employee.locationAssignments.map((a) => a.location.id);

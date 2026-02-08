@@ -168,15 +168,19 @@ export class EmployeeService {
     if (dto.startTime >= dto.endTime) {
       throw new BadRequestException('startTime must be before endTime');
     }
-    const existing = await this.prisma.employeeAvailability.findFirst({
+    const overlapping = await this.prisma.employeeAvailability.findFirst({
       where: {
         employeeId,
         dayOfWeek: dto.dayOfWeek,
-        startTime: dto.startTime,
-        endTime: dto.endTime,
+        startTime: { lt: dto.endTime },
+        endTime: { gt: dto.startTime },
       },
     });
-    if (existing) return existing;
+    if (overlapping) {
+      throw new BadRequestException(
+        `Overlaps with existing availability: ${overlapping.startTime}-${overlapping.endTime}`,
+      );
+    }
     return this.prisma.employeeAvailability.create({
       data: {
         employeeId,
