@@ -441,13 +441,19 @@ function EmployeeDetailPanel({
   const queryClient = useQueryClient();
 
   const [avForm, setAvForm] = useState({ dayOfWeek: '1', startTime: '08:00', endTime: '17:00' });
+  const [avError, setAvError] = useState('');
 
   const addAvailabilityMutation = useMutation({
     mutationFn: (data: { dayOfWeek: number; startTime: string; endTime: string }) =>
       employeesApi.addAvailability(employee.id, data),
     onSuccess: () => {
+      setAvError('');
       queryClient.invalidateQueries({ queryKey: ['employees'] });
       onRefresh();
+    },
+    onError: (err: any) => {
+      const msg = err?.response?.data?.message || err?.message || t('common.error');
+      setAvError(msg);
     },
   });
 
@@ -626,6 +632,9 @@ function EmployeeDetailPanel({
             {t('employee.addAvailability')}
           </button>
         </div>
+        {avError && (
+          <p className="text-red-600 text-sm mt-1">{avError}</p>
+        )}
       </div>
 
       {/* Absences & Vacations */}
