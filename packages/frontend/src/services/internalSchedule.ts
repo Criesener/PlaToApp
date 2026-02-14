@@ -1,16 +1,26 @@
 import api from './api';
 
+export interface InternalSuggestion {
+  id: string;
+  employeeId: string;
+  suggestedBy: 'SYSTEM' | 'EMPLOYEE';
+  isApproved: boolean | null;
+  employee: { id: string; firstName: string; lastName: string };
+}
+
 export interface InternalSlot {
   id: string;
   date: string;
   startTime: string;
   endTime: string;
   status: string;
+  needsSubstitute: boolean;
   assignedEmployee: {
     id: string;
     firstName: string;
     lastName: string;
   } | null;
+  suggestions: InternalSuggestion[];
 }
 
 export interface InternalSchedule {
@@ -19,6 +29,7 @@ export interface InternalSchedule {
   weekStartDate: string;
   weekPlanId: string;
   isReleased: boolean;
+  currentEmployeeId: string | null;
   slots: InternalSlot[];
 }
 

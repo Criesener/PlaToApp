@@ -57,11 +57,8 @@ export class InternalScheduleService {
       );
     }
 
-    // Find the matching week plan
-    const where: any = {
-      locationId,
-      isReleased: true,
-    };
+    // Find the matching week plan (show all plans to employees, not just released)
+    const where: any = { locationId };
 
     if (weekStartDate) {
       where.weekStartDate = new Date(weekStartDate);
@@ -77,6 +74,13 @@ export class InternalScheduleService {
             assignedEmployee: {
               select: { id: true, firstName: true, lastName: true },
             },
+            suggestions: {
+              include: {
+                employee: {
+                  select: { id: true, firstName: true, lastName: true },
+                },
+              },
+            },
           },
         },
       },
@@ -84,7 +88,7 @@ export class InternalScheduleService {
 
     if (!weekPlan) {
       throw new NotFoundException(
-        'No released schedule found for this location',
+        'No schedule found for this location',
       );
     }
 
@@ -94,12 +98,14 @@ export class InternalScheduleService {
       weekStartDate: weekPlan.weekStartDate,
       weekPlanId: weekPlan.id,
       isReleased: weekPlan.isReleased,
+      currentEmployeeId: employeeAssignment?.id ?? null,
       slots: weekPlan.slots.map((slot) => ({
         id: slot.id,
         date: slot.date,
         startTime: slot.startTime,
         endTime: slot.endTime,
         status: slot.status,
+        needsSubstitute: slot.needsSubstitute,
         assignedEmployee: slot.assignedEmployee
           ? {
               id: slot.assignedEmployee.id,
@@ -107,6 +113,13 @@ export class InternalScheduleService {
               lastName: slot.assignedEmployee.lastName,
             }
           : null,
+        suggestions: slot.suggestions.map((s) => ({
+          id: s.id,
+          employeeId: s.employeeId,
+          suggestedBy: s.suggestedBy,
+          isApproved: s.isApproved,
+          employee: s.employee,
+        })),
       })),
     };
   }
@@ -144,7 +157,7 @@ export class InternalScheduleService {
     }
 
     return this.prisma.weekPlan.findMany({
-      where: { locationId, isReleased: true },
+      where: { locationId },
       select: {
         id: true,
         weekStartDate: true,

@@ -25,9 +25,10 @@ model User {
   businessRoles UserBusinessRole[]
   locationRoles UserLocationRole[]
   employee      Employee?
-  releasedPlans WeekPlan[]         @relation("ReleasedBy")
-  modifiedPlans WeekPlan[]         @relation("ModifiedBy")
-  auditLogs     AuditLog[]
+  releasedPlans    WeekPlan[]             @relation("ReleasedBy")
+  modifiedPlans    WeekPlan[]             @relation("ModifiedBy")
+  auditLogs        AuditLog[]
+  activityEntries  WeekPlanActivity[]     @relation("ActivityUser")
 
   @@map("users")
 }
@@ -277,6 +278,7 @@ model WeekPlan {
   releasedBy     User?          @relation("ReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
   lastModifiedBy User?          @relation("ModifiedBy", fields: [lastModifiedById], references: [id], onDelete: SetNull)
   slots          ScheduleSlot[]
+  activities     WeekPlanActivity[]
 
   @@unique([locationId, weekStartDate])
   @@map("week_plans")
@@ -297,7 +299,9 @@ model ScheduleSlot {
   startTime          String     @map("start_time")
   endTime            String     @map("end_time")
   assignedEmployeeId String?    @map("assigned_employee_id")
-  status             SlotStatus @default(UNASSIGNED)
+  status                SlotStatus @default(UNASSIGNED)
+  needsSubstitute       Boolean    @default(false) @map("needs_substitute")
+  conflictAcknowledged  Boolean    @default(false) @map("conflict_acknowledged")
   createdAt          DateTime   @default(now()) @map("created_at")
   updatedAt          DateTime   @updatedAt @map("updated_at")
 
@@ -320,6 +324,23 @@ model ScheduleSuggestion {
   employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@map("schedule_suggestions")
+}
+
+// ─── WEEK PLAN ACTIVITY LOG ─────────────────────────────────────
+
+model WeekPlanActivity {
+  id         String   @id @default(uuid())
+  weekPlanId String   @map("week_plan_id")
+  action     String
+  userId     String?  @map("user_id")
+  details    Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  weekPlan WeekPlan @relation(fields: [weekPlanId], references: [id], onDelete: Cascade)
+  user     User?    @relation("ActivityUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([weekPlanId, createdAt])
+  @@map("week_plan_activities")
 }
 
 // ─── AUDIT LOG ──────────────────────────────────────────────────

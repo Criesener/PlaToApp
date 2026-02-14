@@ -10,6 +10,7 @@ import { ConflictService } from './conflict.service';
 import { SuggestionService } from './suggestion.service';
 import { PublicScheduleService } from './public-schedule.service';
 import { InternalScheduleService } from './internal-schedule.service';
+import { ActivityService } from './activity.service';
 
 @Module({
   imports: [PrismaModule, AuditModule],
@@ -22,6 +23,7 @@ import { InternalScheduleService } from './internal-schedule.service';
     SuggestionService,
     PublicScheduleService,
     InternalScheduleService,
+    ActivityService,
   ],
   exports: [WeekPlanService, ConflictService],
 })

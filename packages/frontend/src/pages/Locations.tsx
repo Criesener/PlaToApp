@@ -4,13 +4,15 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { locationsApi, type LocationData } from '../services/locations';
 import { businessesApi } from '../services/businesses';
+import { useAuth } from '../hooks/useAuth';
+import { Plus, Trash2, Save, X, Building2 } from 'lucide-react';
 
 export function LocationsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [showCreate, setShowCreate] = useState(false);
-  const [editLocation, setEditLocation] = useState<LocationData | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     address: '',
@@ -26,17 +28,12 @@ export function LocationsPage() {
     queryFn: businessesApi.list,
   });
 
-  // Fetch all locations for all businesses
   const { data: allLocations, isLoading } = useQuery({
     queryKey: ['all-locations'],
-    queryFn: async () => {
-      if (!businesses || businesses.length === 0) return [];
-      const locationsPromises = businesses.map((biz) => locationsApi.listByBusiness(biz.id));
-      const locationsArrays = await Promise.all(locationsPromises);
-      return locationsArrays.flat();
-    },
-    enabled: !!businesses && businesses.length > 0,
+    queryFn: () => locationsApi.list(),
   });
+
+  const isSuperAdmin = user?.isSuperAdmin;
 
   const createMutation = useMutation({
     mutationFn: (data: Partial<LocationData> & { name: string; businessId: string }) =>
@@ -44,16 +41,6 @@ export function LocationsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['all-locations'] });
       setShowCreate(false);
-      resetForm();
-    },
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<LocationData> }) =>
-      locationsApi.update(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['all-locations'] });
-      setEditLocation(null);
       resetForm();
     },
   });
@@ -77,7 +64,7 @@ export function LocationsPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const submitData: any = {
+    createMutation.mutate({
       name: formData.name,
       address: formData.address || null,
       businessId: formData.businessId,
@@ -87,33 +74,11 @@ export function LocationsPage() {
         ? parseFloat(formData.maxDeploymentHoursPerDay)
         : null,
       maxDeploymentsPerDay: parseInt(formData.maxDeploymentsPerDay, 10),
-    };
-
-    if (editLocation) {
-      // Remove businessId — not allowed in update
-      const { businessId: _, ...updateData } = submitData;
-      updateMutation.mutate({ id: editLocation.id, data: updateData });
-    } else {
-      createMutation.mutate(submitData);
-    }
-  };
-
-  const handleEdit = (location: LocationData) => {
-    setEditLocation(location);
-    setFormData({
-      name: location.name,
-      address: location.address || '',
-      businessId: location.businessId,
-      visibility: location.visibility,
-      weekStartDay: location.weekStartDay,
-      maxDeploymentHoursPerDay: location.maxDeploymentHoursPerDay?.toString() || '',
-      maxDeploymentsPerDay: location.maxDeploymentsPerDay.toString(),
-    });
+    } as any);
   };
 
   if (isLoading) return <div className="text-gray-500">{t('common.loading')}</div>;
 
-  // Group locations by business
   const locationsByBusiness = allLocations?.reduce((acc, loc) => {
     const businessName = businesses?.find((b) => b.id === loc.businessId)?.name || 'Unknown';
     if (!acc[businessName]) acc[businessName] = [];
@@ -124,20 +89,28 @@ export function LocationsPage() {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">{t('nav.locations')}</h1>
-        <button
-          onClick={() => { setShowCreate(true); resetForm(); }}
-          className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700"
-        >
-          {t('common.create')}
-        </button>
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center">
+            <Building2 className="w-5 h-5 text-blue-600" />
+          </div>
+          <h1 className="text-2xl font-bold text-gray-900">{t('nav.locations')}</h1>
+        </div>
+        {isSuperAdmin && (
+          <button
+            onClick={() => { setShowCreate(true); resetForm(); }}
+            className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            {t('common.create')}
+          </button>
+        )}
       </div>
 
-      {/* Create/Edit form */}
-      {(showCreate || editLocation) && (
+      {/* Create form */}
+      {showCreate && (
         <div className="bg-white rounded-lg shadow p-6 mb-6">
           <h2 className="text-lg font-semibold mb-4">
-            {editLocation ? t('common.edit') : t('common.create')} {t('nav.locations')}
+            {t('common.create')} {t('nav.locations')}
           </h2>
           <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -149,6 +122,7 @@ export function LocationsPage() {
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 required
+                autoFocus
                 className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>
@@ -248,19 +222,17 @@ export function LocationsPage() {
             <div className="md:col-span-2 flex gap-2 justify-end">
               <button
                 type="button"
-                onClick={() => {
-                  setShowCreate(false);
-                  setEditLocation(null);
-                  resetForm();
-                }}
-                className="text-gray-600 px-4 py-2 rounded-md text-sm hover:bg-gray-100"
+                onClick={() => { setShowCreate(false); resetForm(); }}
+                className="flex items-center gap-1 text-gray-600 px-4 py-2 rounded-md text-sm hover:bg-gray-100"
               >
+                <X className="w-4 h-4" />
                 {t('common.cancel')}
               </button>
               <button
                 type="submit"
-                className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700"
+                className="flex items-center gap-1 bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 shadow-sm"
               >
+                <Save className="w-4 h-4" />
                 {t('common.save')}
               </button>
             </div>
@@ -287,41 +259,41 @@ export function LocationsPage() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                     {t('location.visibility')}
                   </th>
+                  {isSuperAdmin && (
                   <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">
                     {t('common.actions')}
                   </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {locations.map((loc) => (
-                  <tr key={loc.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 text-sm font-medium text-gray-900">{loc.name}</td>
+                  <tr
+                    key={loc.id}
+                    className="hover:bg-gray-50 cursor-pointer"
+                    onClick={() => navigate(`/locations/${loc.id}`)}
+                  >
+                    <td className="px-6 py-4 text-sm font-medium text-blue-600 hover:text-blue-800">
+                      {loc.name}
+                    </td>
                     <td className="px-6 py-4 text-sm text-gray-500">{loc.address || '-'}</td>
                     <td className="px-6 py-4 text-sm text-gray-500">
                       {t(`location.${loc.visibility.toLowerCase()}`)}
                     </td>
-                    <td className="px-6 py-4 text-right space-x-2">
+                    {isSuperAdmin && (
+                    <td className="px-6 py-4 text-right">
                       <button
-                        onClick={() => navigate(`/locations/${loc.id}`)}
-                        className="text-green-600 hover:text-green-800 text-sm"
-                      >
-                        {t('employee.details')}
-                      </button>
-                      <button
-                        onClick={() => handleEdit(loc)}
-                        className="text-blue-600 hover:text-blue-800 text-sm"
-                      >
-                        {t('common.edit')}
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (confirm('Delete?')) deleteMutation.mutate(loc.id);
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (confirm(t('common.delete') + '?')) deleteMutation.mutate(loc.id);
                         }}
-                        className="text-red-600 hover:text-red-800 text-sm"
+                        className="text-red-400 hover:text-red-600 p-1"
+                        title={t('common.delete')}
                       >
-                        {t('common.delete')}
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

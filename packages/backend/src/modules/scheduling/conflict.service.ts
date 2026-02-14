@@ -10,6 +10,16 @@ export interface ConflictInfo {
   employeeName: string;
   reason: 'ABSENCE' | 'VACATION' | 'UNAVAILABLE' | 'MAX_HOURS' | 'MAX_DEPLOYMENTS';
   detail: string;
+  /** Structured data for frontend i18n */
+  absenceTypeName?: string;
+  absenceTime?: string;
+  absenceNote?: string;
+  vacationStart?: string;
+  vacationEnd?: string;
+  count?: number;
+  max?: number;
+  totalHours?: number;
+  maxHours?: number;
 }
 
 @Injectable()
@@ -107,6 +117,8 @@ export class ConflictService {
             employeeName: empName,
             reason: 'ABSENCE',
             detail: `${empName} has ${absence.absenceType.name} on ${slotDate}`,
+            absenceTypeName: absence.absenceType.name,
+            absenceNote: absence.note || undefined,
           });
           break;
         }
@@ -127,6 +139,9 @@ export class ConflictService {
             employeeName: empName,
             reason: 'ABSENCE',
             detail: `${empName} has ${absence.absenceType.name} ${absence.startTime}-${absence.endTime} on ${slotDate}`,
+            absenceTypeName: absence.absenceType.name,
+            absenceTime: `${absence.startTime}-${absence.endTime}`,
+            absenceNote: absence.note || undefined,
           });
         }
       }
@@ -145,6 +160,8 @@ export class ConflictService {
             employeeName: empName,
             reason: 'VACATION',
             detail: `${empName} is on vacation ${vStart} to ${vEnd}`,
+            vacationStart: vStart,
+            vacationEnd: vEnd,
           });
         }
       }
@@ -162,6 +179,8 @@ export class ConflictService {
           employeeName: empName,
           reason: 'MAX_DEPLOYMENTS',
           detail: `${empName} has ${dayCount} deployments on ${slotDate} (max: ${plan.location.maxDeploymentsPerDay})`,
+          count: dayCount,
+          max: plan.location.maxDeploymentsPerDay,
         });
       }
 
@@ -179,6 +198,8 @@ export class ConflictService {
             employeeName: empName,
             reason: 'MAX_HOURS',
             detail: `${empName} has ${totalH}h assigned this week (max: ${maxH}h)`,
+            totalHours: totalH,
+            maxHours: maxH,
           });
         }
       }
@@ -245,6 +266,83 @@ export class ConflictService {
     }
 
     return conflicts;
+  }
+
+  /**
+   * Check if creating an absence/vacation for an employee would conflict
+   * with any existing assigned schedule slots.
+   */
+  async checkAbsenceConflicts(
+    employeeId: string,
+    startDate: string,
+    endDate: string,
+    startTime?: string | null,
+    endTime?: string | null,
+  ): Promise<{
+    slotId: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    locationName: string;
+    weekPlanId: string;
+  }[]> {
+    // Find all assigned slots for this employee in the date range
+    const slots = await this.prisma.scheduleSlot.findMany({
+      where: {
+        assignedEmployeeId: employeeId,
+        date: {
+          gte: new Date(startDate),
+          lte: new Date(endDate),
+        },
+        weekPlan: {
+          isReleased: true,
+        },
+      },
+      include: {
+        weekPlan: {
+          include: { location: { select: { name: true } } },
+        },
+      },
+      orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+    });
+
+    // If absence has specific times, only return slots that overlap
+    if (startTime && endTime) {
+      return slots
+        .filter((slot) => {
+          const slotDate = this.dateToString(new Date(slot.date));
+          // On the first day, only conflict if slot overlaps with absence start time
+          if (slotDate === startDate && slotDate === endDate) {
+            return slot.startTime < endTime && slot.endTime > startTime;
+          }
+          if (slotDate === startDate) {
+            return slot.endTime > startTime;
+          }
+          if (slotDate === endDate) {
+            return slot.startTime < endTime;
+          }
+          // Middle days: full conflict
+          return true;
+        })
+        .map((slot) => ({
+          slotId: slot.id,
+          date: this.dateToString(new Date(slot.date)),
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+          locationName: slot.weekPlan.location.name,
+          weekPlanId: slot.weekPlanId,
+        }));
+    }
+
+    // Full-day absence: all slots in range conflict
+    return slots.map((slot) => ({
+      slotId: slot.id,
+      date: this.dateToString(new Date(slot.date)),
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+      locationName: slot.weekPlan.location.name,
+      weekPlanId: slot.weekPlanId,
+    }));
   }
 
   private slotDurationHours(startTime: string, endTime: string): number {

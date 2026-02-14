@@ -44,7 +44,8 @@
     "mySchedule": "Mein Plan",
     "absences": "Abwesenheiten",
     "profile": "Profil",
-    "settings": "Einstellungen"
+    "settings": "Einstellungen",
+    "users": "Benutzer"
   },
   "dashboard": {
     "title": "Übersicht",
@@ -94,6 +95,8 @@
     "maxHours": "Max. Stunden/Tag",
     "maxDeployments": "Max. Einsätze/Tag",
     "critical": "Kritisch",
+    "tabSettings": "Einstellungen",
+    "tabSchedule": "Betriebszeiten & Ausnahmen",
     "operatingIntervals": "Betriebszeiten",
     "exceptions": "Ausnahmen",
     "selectBusiness": "Unternehmen auswählen",
@@ -124,7 +127,11 @@
     "wednesday": "Mittwoch",
     "thursday": "Donnerstag",
     "friday": "Freitag",
-    "saturday": "Samstag"
+    "saturday": "Samstag",
+    "createFromUser": "Aus Benutzer erstellen",
+    "manualEntry": "-- Manuell eingeben --",
+    "linkUser": "Verknüpfen",
+    "unlinkUser": "Verknüpfung aufheben"
   },
   "absence": {
     "types": "Abwesenheitsarten",
@@ -173,7 +180,43 @@
     "statusAutoSuggested": "Auto-Vorschlag",
     "statusSelfSuggested": "Eigenvorschlag",
     "statusConflict": "Konflikt",
-    "noAbsencesOrVacations": "Keine Abwesenheiten oder Urlaube eingetragen"
+    "noAbsencesOrVacations": "Keine Abwesenheiten oder Urlaube eingetragen",
+    "approveDay": "Tag genehmigen",
+    "suggestSelf": "Schicht übernehmen",
+    "selfSuggested": "Vorgeschlagen",
+    "requestSubstitute": "Vertretung suchen",
+    "cancelSubstitute": "Anfrage zurücknehmen",
+    "substituteNeeded": "Vertretung gesucht",
+    "createAbsence": "Abwesenheit erstellen",
+    "createAbsenceHint": "Optional: Abwesenheit für diesen Zeitraum erfassen",
+    "absenceCreated": "Abwesenheit erstellt & Vertretung angefragt",
+    "substituteOnly": "Nur Vertretung anfragen",
+    "submitWithAbsence": "Vertretung anfragen & Abwesenheit erstellen",
+    "suggestionSelf": "Eigen",
+    "suggestionAuto": "Auto",
+    "acknowledgeConflict": "Bestätigen",
+    "unacknowledgeConflict": "Zurücknehmen",
+    "conflictAcknowledged": "Bestätigt",
+    "tabSchedule": "Wochenplan",
+    "tabActivity": "Aktivitätsprotokoll",
+    "activityLog": "Aktivitätsprotokoll",
+    "noActivities": "Noch keine Aktivitäten aufgezeichnet"
+  },
+  "activity": {
+    "PLAN_CREATED": "Plan erstellt",
+    "RELEASED": "Plan freigegeben",
+    "UNRELEASED": "Freigabe zurückgenommen",
+    "SLOT_ASSIGNED": "{{employee}} zugeordnet am {{date}} {{time}}",
+    "SLOT_UNASSIGNED": "{{employee}} Zuordnung aufgehoben am {{date}} {{time}}",
+    "AUTO_ASSIGN": "Auto-Zuordnung: {{assigned}} zugeordnet, {{unassigned}} offen",
+    "APPROVE_DAY": "Tag {{date}} genehmigt ({{count}} Schichten)",
+    "SUGGEST_SELF": "{{employee}} hat sich für {{date}} {{time}} gemeldet",
+    "REQUEST_SUBSTITUTE": "{{employee}} sucht Vertretung für {{date}} {{time}}",
+    "CANCEL_SUBSTITUTE": "{{employee}} hat Vertretungsanfrage zurückgenommen für {{date}} {{time}}",
+    "SUGGESTION_APPROVED": "{{employee}} genehmigt für {{date}} {{time}}",
+    "SUGGESTION_REJECTED": "{{employee}} abgelehnt für {{date}} {{time}}",
+    "SLOTS_REGENERATED": "Schichten neu generiert",
+    "PLAN_DELETED": "Plan gelöscht"
   },
   "publicSchedule": {
     "title": "Öffentlicher Dienstplan",
@@ -183,9 +226,58 @@
     "unstaffed": "Unbesetzt",
     "notAvailable": "Kein öffentlicher Dienstplan für diesen Standort verfügbar"
   },
+  "roles": {
+    "title": "Benutzerrollen",
+    "user": "Benutzer",
+    "role": "Rolle",
+    "locationAdmin": "Standort-Admin",
+    "employee": "Mitarbeiter",
+    "assign": "Zuweisen"
+  },
+  "users": {
+    "active": "Aktiv",
+    "inactive": "Inaktiv",
+    "status": "Status",
+    "role": "Rolle",
+    "user": "Benutzer",
+    "passwordHint": "Mindestens 8 Zeichen",
+    "deleteConfirm": "Diesen Benutzer wirklich löschen?"
+  },
   "employeeSchedule": {
     "title": "Mein Dienstplan",
     "selectLocation": "Wählen Sie einen Standort, um den Dienstplan anzuzeigen",
     "noSchedule": "Kein freigegebener Dienstplan verfügbar"
+  },
+  "myAbsences": {
+    "title": "Meine Abwesenheiten & Urlaube",
+    "noEmployee": "Kein Mitarbeiterprofil mit Ihrem Konto verknüpft.",
+    "absences": "Abwesenheiten",
+    "vacations": "Urlaube",
+    "addAbsence": "Abwesenheit hinzufügen",
+    "addVacation": "Urlaub hinzufügen",
+    "selectLocation": "Standort wählen",
+    "allLocations": "Alle Standorte",
+    "noAbsences": "Keine Abwesenheiten eingetragen",
+    "noVacations": "Keine Urlaube eingetragen",
+    "deleteAbsenceConfirm": "Diese Abwesenheit löschen?",
+    "deleteVacationConfirm": "Diesen Urlaub löschen?",
+    "from": "Von",
+    "to": "Bis",
+    "halfDayStart": "Halber Tag Beginn",
+    "halfDayEnd": "Halber Tag Ende",
+    "editAbsence": "Abwesenheit bearbeiten",
+    "editVacation": "Urlaub bearbeiten"
+  },
+  "conflict": {
+    "title": "Planungskonflikt erkannt",
+    "description": "Diese Abwesenheit überschneidet sich mit bestehenden Schichtzuordnungen in freigegebenen Wochenplänen:",
+    "proceedAnyway": "Trotzdem speichern",
+    "proceedAndSubstitute": "Trotzdem speichern & Vertretung suchen",
+    "reasonAbsence": "{{name}} hat {{type}} am {{date}}",
+    "reasonAbsencePartial": "{{name}} hat {{type}} {{time}} am {{date}}",
+    "reasonVacation": "{{name}} hat Urlaub {{from}} bis {{to}}",
+    "reasonUnavailable": "{{name}} hat keine Verfügbarkeit für {{time}}",
+    "reasonMaxDeployments": "{{name}} hat {{count}} Einsätze am {{date}} (max: {{max}})",
+    "reasonMaxHours": "{{name}} hat {{total}}h diese Woche (max: {{max}}h)"
   }
 }

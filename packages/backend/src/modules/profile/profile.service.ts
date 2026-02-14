@@ -48,6 +48,31 @@ export class ProfileService {
       throw new NotFoundException('User not found');
     }
 
+    // Merge explicit location roles with employee-linked locations
+    const locationRoles = user.locationRoles.map((r) => ({
+      id: r.id,
+      locationId: r.location.id,
+      locationName: r.location.name,
+      role: r.role,
+    }));
+
+    // Also include locations where user is linked as employee
+    const employeeAssignments = await this.prisma.employeeLocationAssignment.findMany({
+      where: { employee: { userId } },
+      include: { location: { select: { id: true, name: true } } },
+    });
+
+    for (const ea of employeeAssignments) {
+      if (!locationRoles.some((lr) => lr.locationId === ea.location.id && lr.role === 'EMPLOYEE')) {
+        locationRoles.push({
+          id: ea.id,
+          locationId: ea.location.id,
+          locationName: ea.location.name,
+          role: 'EMPLOYEE',
+        });
+      }
+    }
+
     return {
       ...user,
       businessRoles: user.businessRoles.map((r) => ({
@@ -56,12 +81,7 @@ export class ProfileService {
         businessName: r.business.name,
         role: r.role,
       })),
-      locationRoles: user.locationRoles.map((r) => ({
-        id: r.id,
-        locationId: r.location.id,
-        locationName: r.location.name,
-        role: r.role,
-      })),
+      locationRoles,
     };
   }
 

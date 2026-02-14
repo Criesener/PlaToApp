@@ -44,7 +44,8 @@
     "mySchedule": "My Schedule",
     "absences": "Absences",
     "profile": "Profile",
-    "settings": "Settings"
+    "settings": "Settings",
+    "users": "Users"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -94,6 +95,8 @@
     "maxHours": "Max Hours/Day",
     "maxDeployments": "Max Deployments/Day",
     "critical": "Critical",
+    "tabSettings": "Settings",
+    "tabSchedule": "Schedule & Exceptions",
     "operatingIntervals": "Operating Intervals",
     "exceptions": "Exceptions",
     "selectBusiness": "Select Business",
@@ -124,7 +127,11 @@
     "wednesday": "Wednesday",
     "thursday": "Thursday",
     "friday": "Friday",
-    "saturday": "Saturday"
+    "saturday": "Saturday",
+    "createFromUser": "Create from User",
+    "manualEntry": "-- Manual entry --",
+    "linkUser": "Link",
+    "unlinkUser": "Unlink user"
   },
   "absence": {
     "types": "Absence Types",
@@ -173,7 +180,43 @@
     "statusAutoSuggested": "Auto-Suggested",
     "statusSelfSuggested": "Self-Suggested",
     "statusConflict": "Conflict",
-    "noAbsencesOrVacations": "No absences or vacations recorded"
+    "noAbsencesOrVacations": "No absences or vacations recorded",
+    "approveDay": "Approve Day",
+    "suggestSelf": "Volunteer",
+    "selfSuggested": "Volunteered",
+    "requestSubstitute": "Find Substitute",
+    "cancelSubstitute": "Cancel Request",
+    "substituteNeeded": "Substitute Needed",
+    "createAbsence": "Create Absence",
+    "createAbsenceHint": "Optional: Record an absence for this period",
+    "absenceCreated": "Absence created & substitute requested",
+    "substituteOnly": "Only request substitute",
+    "submitWithAbsence": "Request substitute & create absence",
+    "suggestionSelf": "self",
+    "suggestionAuto": "auto",
+    "acknowledgeConflict": "Acknowledge",
+    "unacknowledgeConflict": "Revoke",
+    "conflictAcknowledged": "Acknowledged",
+    "tabSchedule": "Schedule",
+    "tabActivity": "Activity Log",
+    "activityLog": "Activity Log",
+    "noActivities": "No activities recorded yet"
+  },
+  "activity": {
+    "PLAN_CREATED": "Plan created",
+    "RELEASED": "Plan released",
+    "UNRELEASED": "Release revoked",
+    "SLOT_ASSIGNED": "{{employee}} assigned to {{date}} {{time}}",
+    "SLOT_UNASSIGNED": "{{employee}} unassigned from {{date}} {{time}}",
+    "AUTO_ASSIGN": "Auto-assign: {{assigned}} assigned, {{unassigned}} open",
+    "APPROVE_DAY": "Day {{date}} approved ({{count}} slots)",
+    "SUGGEST_SELF": "{{employee}} volunteered for {{date}} {{time}}",
+    "REQUEST_SUBSTITUTE": "{{employee}} requests substitute for {{date}} {{time}}",
+    "CANCEL_SUBSTITUTE": "{{employee}} cancelled substitute request for {{date}} {{time}}",
+    "SUGGESTION_APPROVED": "{{employee}} approved for {{date}} {{time}}",
+    "SUGGESTION_REJECTED": "{{employee}} rejected for {{date}} {{time}}",
+    "SLOTS_REGENERATED": "Slots regenerated",
+    "PLAN_DELETED": "Plan deleted"
   },
   "publicSchedule": {
     "title": "Public Schedule",
@@ -183,9 +226,58 @@
     "unstaffed": "Unstaffed",
     "notAvailable": "No public schedule available for this location"
   },
+  "roles": {
+    "title": "User Roles",
+    "user": "User",
+    "role": "Role",
+    "locationAdmin": "Location Admin",
+    "employee": "Employee",
+    "assign": "Assign"
+  },
+  "users": {
+    "active": "Active",
+    "inactive": "Inactive",
+    "status": "Status",
+    "role": "Role",
+    "user": "User",
+    "passwordHint": "Minimum 8 characters",
+    "deleteConfirm": "Are you sure you want to delete this user?"
+  },
   "employeeSchedule": {
     "title": "My Schedule",
     "selectLocation": "Select a location to view the schedule",
     "noSchedule": "No released schedule available"
+  },
+  "myAbsences": {
+    "title": "My Absences & Vacations",
+    "noEmployee": "No employee record linked to your account.",
+    "absences": "Absences",
+    "vacations": "Vacations",
+    "addAbsence": "Add Absence",
+    "addVacation": "Add Vacation",
+    "selectLocation": "Select Location",
+    "allLocations": "All Locations",
+    "noAbsences": "No absences recorded",
+    "noVacations": "No vacations recorded",
+    "deleteAbsenceConfirm": "Delete this absence?",
+    "deleteVacationConfirm": "Delete this vacation?",
+    "from": "From",
+    "to": "To",
+    "halfDayStart": "Half day start",
+    "halfDayEnd": "Half day end",
+    "editAbsence": "Edit Absence",
+    "editVacation": "Edit Vacation"
+  },
+  "conflict": {
+    "title": "Schedule Conflict Detected",
+    "description": "This absence overlaps with existing shift assignments in released weekly plans:",
+    "proceedAnyway": "Save Anyway",
+    "proceedAndSubstitute": "Save & Request Substitute",
+    "reasonAbsence": "{{name}} has {{type}} on {{date}}",
+    "reasonAbsencePartial": "{{name}} has {{type}} {{time}} on {{date}}",
+    "reasonVacation": "{{name}} is on vacation {{from}} to {{to}}",
+    "reasonUnavailable": "{{name}} has no availability for {{time}}",
+    "reasonMaxDeployments": "{{name}} has {{count}} deployments on {{date}} (max: {{max}})",
+    "reasonMaxHours": "{{name}} has {{total}}h this week (max: {{max}}h)"
   }
 }

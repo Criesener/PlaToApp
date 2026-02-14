@@ -10,9 +10,13 @@ import { LocationsPage } from './pages/Locations';
 import { EmployeesPage } from './pages/Employees';
 import { SchedulingPage } from './pages/Scheduling';
 import { ProfilePage } from './pages/Profile';
+import { UsersPage } from './pages/Users';
 import { PublicSchedulePage } from './pages/PublicSchedule';
 import { EmployeeSchedulePage } from './pages/EmployeeSchedule';
 import { LocationDetailPage } from './pages/LocationDetail';
+import { EmployeeDetailPage } from './pages/EmployeeDetail';
+import { UserDetailPage } from './pages/UserDetail';
+import { MyAbsencesPage } from './pages/MyAbsences';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -43,9 +47,13 @@ function App() {
               <Route path="/businesses" element={<BusinessesPage />} />
               <Route path="/locations" element={<LocationsPage />} />
               <Route path="/locations/:id" element={<LocationDetailPage />} />
+              <Route path="/users" element={<UsersPage />} />
+              <Route path="/users/:id" element={<UserDetailPage />} />
               <Route path="/employees" element={<EmployeesPage />} />
+              <Route path="/employees/:id" element={<EmployeeDetailPage />} />
               <Route path="/scheduling" element={<SchedulingPage />} />
               <Route path="/my-schedule" element={<EmployeeSchedulePage />} />
+              <Route path="/my-absences" element={<MyAbsencesPage />} />
               <Route path="/profile" element={<ProfilePage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

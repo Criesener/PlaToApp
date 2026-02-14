@@ -1,13 +1,76 @@
-import { useState, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { schedulingApi, type WeekPlanSlot, type ConflictInfo } from '../services/scheduling';
+import { schedulingApi, type WeekPlanSlot, type ConflictInfo, type WeekPlanActivityEntry } from '../services/scheduling';
 import { locationsApi } from '../services/locations';
-import { businessesApi } from '../services/businesses';
 import { absencesApi, type Absence, type Vacation } from '../services/absences';
 import api from '../services/api';
+import { CalendarDays, Plus, Wand2, AlertTriangle, Send, Lock, Trash2, CalendarCheck } from 'lucide-react';
 
 const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+function translateConflictDetail(c: ConflictInfo, t: (key: string, opts?: Record<string, unknown>) => string): string {
+  switch (c.reason) {
+    case 'ABSENCE':
+      return c.absenceTime
+        ? t('conflict.reasonAbsencePartial', { name: c.employeeName, type: c.absenceTypeName, time: c.absenceTime, date: c.date })
+        : t('conflict.reasonAbsence', { name: c.employeeName, type: c.absenceTypeName, date: c.date });
+    case 'VACATION':
+      return t('conflict.reasonVacation', { name: c.employeeName, from: c.vacationStart, to: c.vacationEnd });
+    case 'UNAVAILABLE':
+      return t('conflict.reasonUnavailable', { name: c.employeeName, time: `${c.startTime}-${c.endTime}` });
+    case 'MAX_DEPLOYMENTS':
+      return t('conflict.reasonMaxDeployments', { name: c.employeeName, count: c.count, max: c.max, date: c.date });
+    case 'MAX_HOURS':
+      return t('conflict.reasonMaxHours', { name: c.employeeName, total: c.totalHours, max: c.maxHours });
+    default:
+      return c.detail;
+  }
+}
+function translateActivity(entry: WeekPlanActivityEntry, t: (key: string, opts?: Record<string, unknown>) => string): string {
+  const d = entry.details || {};
+  const time = d.startTime && d.endTime ? `${d.startTime}-${d.endTime}` : '';
+  const key = `activity.${entry.action}`;
+  const result = t(key, { employee: d.employeeName, date: d.date, time, assigned: d.assigned, unassigned: d.unassigned, count: d.count, weekStart: d.weekStart });
+  // If translation key not found, return action as-is
+  return result === key ? entry.action : result;
+}
+
+const ACTIVITY_COLORS: Record<string, string> = {
+  SLOT_ASSIGNED: 'text-green-600',
+  SLOT_UNASSIGNED: 'text-gray-500',
+  AUTO_ASSIGN: 'text-green-600',
+  APPROVE_DAY: 'text-green-600',
+  SUGGEST_SELF: 'text-blue-600',
+  SUGGESTION_APPROVED: 'text-blue-600',
+  SUGGESTION_REJECTED: 'text-red-500',
+  REQUEST_SUBSTITUTE: 'text-orange-500',
+  CANCEL_SUBSTITUTE: 'text-orange-500',
+  RELEASED: 'text-indigo-600',
+  UNRELEASED: 'text-gray-500',
+  PLAN_CREATED: 'text-gray-600',
+  PLAN_DELETED: 'text-red-600',
+  SLOTS_REGENERATED: 'text-gray-600',
+};
+
+const ACTIVITY_ICONS: Record<string, string> = {
+  SLOT_ASSIGNED: '+',
+  SLOT_UNASSIGNED: '-',
+  AUTO_ASSIGN: 'A',
+  APPROVE_DAY: 'D',
+  SUGGEST_SELF: 'V',
+  SUGGESTION_APPROVED: 'Y',
+  SUGGESTION_REJECTED: 'N',
+  REQUEST_SUBSTITUTE: 'S',
+  CANCEL_SUBSTITUTE: 'X',
+  RELEASED: 'R',
+  UNRELEASED: 'U',
+  PLAN_CREATED: 'C',
+  PLAN_DELETED: 'D',
+  SLOTS_REGENERATED: 'G',
+};
+
 const DAY_LABELS_SHORT: Record<number, string> = { 0: 'So', 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr', 6: 'Sa' };
 
 interface SidebarEmployee {
@@ -29,27 +92,43 @@ const STATUS_COLORS: Record<string, string> = {
 export function SchedulingPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [selectedLocationId, setSelectedLocationId] = useState<string>('');
-  const [selectedPlanId, setSelectedPlanId] = useState<string>('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedLocationId = searchParams.get('locationId') || '';
+  const selectedPlanId = searchParams.get('planId') || '';
+  const setSelectedLocationId = (id: string) => {
+    if (id) localStorage.setItem('plato-scheduling-locationId', id);
+    setSearchParams((prev) => {
+      if (id) { prev.set('locationId', id); } else { prev.delete('locationId'); }
+      prev.delete('planId');
+      return prev;
+    }, { replace: true });
+  };
+  const setSelectedPlanId = (id: string) => {
+    setSearchParams((prev) => {
+      if (id) { prev.set('planId', id); } else { prev.delete('planId'); }
+      return prev;
+    }, { replace: true });
+  };
   const [newWeekDate, setNewWeekDate] = useState('');
+
+  // Restore last selected location from localStorage on mount
+  useEffect(() => {
+    if (!selectedLocationId) {
+      const saved = localStorage.getItem('plato-scheduling-locationId');
+      if (saved) setSelectedLocationId(saved);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [activeTab, setActiveTab] = useState<'schedule' | 'activity'>('schedule');
   const [conflicts, setConflicts] = useState<ConflictInfo[]>([]);
   const [dragEmployee, setDragEmployee] = useState<{ id: string; name: string } | null>(null);
+  const [dragSourceSlot, setDragSourceSlot] = useState<{ slotId: string; employeeId: string } | null>(null);
   const [hoveredEmployeeId, setHoveredEmployeeId] = useState<string | null>(null);
+  const [hoveredSlot, setHoveredSlot] = useState<{ date: string; startTime: string; endTime: string } | null>(null);
 
-  // Fetch businesses and locations
-  const { data: businesses } = useQuery({
-    queryKey: ['businesses'],
-    queryFn: businessesApi.list,
-  });
-
+  // Fetch locations (backend scopes by user role)
   const { data: allLocations } = useQuery({
     queryKey: ['all-locations'],
-    queryFn: async () => {
-      if (!businesses || businesses.length === 0) return [];
-      const results = await Promise.all(businesses.map((b) => locationsApi.listByBusiness(b.id)));
-      return results.flat();
-    },
-    enabled: !!businesses && businesses.length > 0,
+    queryFn: () => locationsApi.list(),
   });
 
   // Fetch week plans for selected location
@@ -58,6 +137,31 @@ export function SchedulingPage() {
     queryFn: () => schedulingApi.listByLocation(selectedLocationId),
     enabled: !!selectedLocationId,
   });
+
+  // Auto-select the current week plan when plans load and none is selected
+  useEffect(() => {
+    if (weekPlans && weekPlans.length > 0 && !selectedPlanId) {
+      const today = new Date().toISOString().slice(0, 10);
+      // Find the week plan that contains today
+      const currentPlan = weekPlans.find((wp) => {
+        const start = wp.weekStartDate.slice(0, 10);
+        const end = new Date(start);
+        end.setDate(end.getDate() + 6);
+        return start <= today && end.toISOString().slice(0, 10) >= today;
+      });
+      if (currentPlan) {
+        setSelectedPlanId(currentPlan.id);
+      } else {
+        // Pick the closest week to today
+        const sorted = [...weekPlans].sort((a, b) => {
+          const da = Math.abs(new Date(a.weekStartDate).getTime() - Date.now());
+          const db = Math.abs(new Date(b.weekStartDate).getTime() - Date.now());
+          return da - db;
+        });
+        setSelectedPlanId(sorted[0].id);
+      }
+    }
+  }, [weekPlans, selectedPlanId]);
 
   // Fetch selected week plan detail
   const { data: plan, isLoading: planLoading } = useQuery({
@@ -95,14 +199,41 @@ export function SchedulingPage() {
     enabled: !!selectedLocationId && !!locationEmployees && locationEmployees.length > 0,
   });
 
-  // Group absences and vacations by employee
+  // Fetch activity log for selected plan
+  const { data: activities, isLoading: activitiesLoading } = useQuery({
+    queryKey: ['week-plan-activities', selectedPlanId],
+    queryFn: () => schedulingApi.getWeekPlanActivities(selectedPlanId),
+    enabled: !!selectedPlanId && activeTab === 'activity',
+  });
+
+  // Compute selected week date range for filtering
+  const weekStart = plan?.weekStartDate ? plan.weekStartDate.slice(0, 10) : null;
+  const weekEnd = weekStart
+    ? (() => {
+        const d = new Date(weekStart);
+        d.setDate(d.getDate() + 6);
+        return d.toISOString().slice(0, 10);
+      })()
+    : null;
+
+  // Helper: check if a date range overlaps with the selected week
+  const overlapsWeek = (start: string, end: string) => {
+    if (!weekStart || !weekEnd) return true;
+    const s = start.slice(0, 10);
+    const e = end.slice(0, 10);
+    return s <= weekEnd && e >= weekStart;
+  };
+
+  // Group absences and vacations by employee — filtered to selected week
   const absencesByEmployee = (locationAbsences || []).reduce((acc, abs) => {
+    if (!overlapsWeek(abs.startDate, abs.endDate)) return acc;
     if (!acc[abs.employeeId]) acc[abs.employeeId] = [];
     acc[abs.employeeId].push(abs);
     return acc;
   }, {} as Record<string, Absence[]>);
 
   const vacationsByEmployee = (locationVacations || []).reduce((acc, vac) => {
+    if (!overlapsWeek(vac.startDate, vac.endDate)) return acc;
     if (!acc[vac.employeeId]) acc[vac.employeeId] = [];
     acc[vac.employeeId].push(vac);
     return acc;
@@ -175,19 +306,48 @@ export function SchedulingPage() {
     },
   });
 
+  const approveDayMutation = useMutation({
+    mutationFn: ({ weekPlanId, date }: { weekPlanId: string; date: string }) =>
+      schedulingApi.approveDay(weekPlanId, date),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['week-plan', selectedPlanId] });
+    },
+  });
+
+  const acknowledgeConflictMutation = useMutation({
+    mutationFn: ({ slotId, acknowledge }: { slotId: string; acknowledge: boolean }) =>
+      schedulingApi.acknowledgeConflict(slotId, acknowledge),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['week-plan', selectedPlanId] });
+    },
+  });
+
   // Drag-and-drop handlers
   const handleDragStart = useCallback((employee: { id: string; firstName: string; lastName: string }) => {
     setDragEmployee({ id: employee.id, name: `${employee.firstName} ${employee.lastName}` });
   }, []);
 
   const handleDrop = useCallback(
-    (slotId: string) => {
+    (targetSlotId: string, targetEmployeeId: string | null) => {
       if (dragEmployee) {
-        assignSlotMutation.mutate({ slotId, employeeId: dragEmployee.id });
+        // Sidebar employee → slot
+        assignSlotMutation.mutate({ slotId: targetSlotId, employeeId: dragEmployee.id });
         setDragEmployee(null);
+      } else if (dragSourceSlot) {
+        if (dragSourceSlot.slotId === targetSlotId) return; // dropped on itself
+        if (targetEmployeeId) {
+          // Swap: assign source slot the target's employee, assign target slot the source's employee
+          assignSlotMutation.mutate({ slotId: dragSourceSlot.slotId, employeeId: targetEmployeeId });
+          assignSlotMutation.mutate({ slotId: targetSlotId, employeeId: dragSourceSlot.employeeId });
+        } else {
+          // Move: assign target the source's employee, clear source
+          assignSlotMutation.mutate({ slotId: targetSlotId, employeeId: dragSourceSlot.employeeId });
+          assignSlotMutation.mutate({ slotId: dragSourceSlot.slotId, employeeId: null });
+        }
+        setDragSourceSlot(null);
       }
     },
-    [dragEmployee, assignSlotMutation],
+    [dragEmployee, dragSourceSlot, assignSlotMutation],
   );
 
   // Group slots by date
@@ -209,6 +369,16 @@ export function SchedulingPage() {
     return acc;
   }, {} as Record<string, number>) || {};
 
+  // Calculate total and assigned hours for the plan header
+  const planHours = plan?.slots.reduce((acc, slot) => {
+    const [sh, sm] = slot.startTime.split(':').map(Number);
+    const [eh, em] = slot.endTime.split(':').map(Number);
+    const hours = (eh * 60 + em - (sh * 60 + sm)) / 60;
+    acc.total += hours;
+    if (slot.assignedEmployeeId) acc.assigned += hours;
+    return acc;
+  }, { total: 0, assigned: 0 }) || { total: 0, assigned: 0 };
+
   const conflictMap = conflicts.reduce((acc, c) => {
     if (!acc[c.slotId]) acc[c.slotId] = [];
     acc[c.slotId].push(c);
@@ -220,9 +390,59 @@ export function SchedulingPage() {
     return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   };
 
+  // Compute which employees are available for the hovered slot
+  const availableForSlot = (() => {
+    if (!hoveredSlot || !locationEmployees) return null;
+    const slotDate = hoveredSlot.date;
+    const slotDow = new Date(slotDate + 'T00:00:00').getDay();
+    const slotStart = hoveredSlot.startTime;
+    const slotEnd = hoveredSlot.endTime;
+
+    const available = new Set<string>();
+    for (const emp of locationEmployees) {
+      // 1. Check availability covers the slot time on this day of week
+      const hasAvailability = emp.availabilities.some(
+        (av) => av.dayOfWeek === slotDow && av.startTime <= slotStart && av.endTime >= slotEnd,
+      );
+      if (!hasAvailability) continue;
+
+      // 2. Check no absence overlaps
+      const empAbs = absencesByEmployee[emp.id] || [];
+      const hasAbsenceConflict = empAbs.some((abs) => {
+        const absStart = abs.startDate.slice(0, 10);
+        const absEnd = abs.endDate.slice(0, 10);
+        if (slotDate < absStart || slotDate > absEnd) return false;
+        // If absence has specific times, check time overlap
+        if (abs.startTime && abs.endTime) {
+          return abs.startTime < slotEnd && abs.endTime > slotStart;
+        }
+        // Full-day absence
+        return true;
+      });
+      if (hasAbsenceConflict) continue;
+
+      // 3. Check no vacation overlaps
+      const empVacs = vacationsByEmployee[emp.id] || [];
+      const hasVacationConflict = empVacs.some((vac) => {
+        const vacStart = vac.startDate.slice(0, 10);
+        const vacEnd = vac.endDate.slice(0, 10);
+        return slotDate >= vacStart && slotDate <= vacEnd;
+      });
+      if (hasVacationConflict) continue;
+
+      available.add(emp.id);
+    }
+    return available;
+  })();
+
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">{t('nav.scheduling')}</h1>
+      <div className="flex items-center gap-3 mb-6">
+        <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center">
+          <CalendarDays className="w-5 h-5 text-blue-600" />
+        </div>
+        <h1 className="text-2xl font-bold text-gray-900">{t('nav.scheduling')}</h1>
+      </div>
 
       {/* Location & Week selector */}
       <div className="bg-white rounded-lg shadow p-4 mb-6 flex flex-wrap gap-4 items-end">
@@ -232,7 +452,6 @@ export function SchedulingPage() {
             value={selectedLocationId}
             onChange={(e) => {
               setSelectedLocationId(e.target.value);
-              setSelectedPlanId('');
               setConflicts([]);
             }}
             className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
@@ -283,8 +502,9 @@ export function SchedulingPage() {
                 }
               }}
               disabled={!newWeekDate || createPlanMutation.isPending}
-              className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center gap-1.5 bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50 shadow-sm"
             >
+              <Plus className="w-4 h-4" />
               {t('schedule.createPlan')}
             </button>
           </div>
@@ -302,6 +522,13 @@ export function SchedulingPage() {
                 <span className="text-sm font-medium text-gray-700">
                   {plan.location.name} — {formatDate(plan.weekStartDate)}
                 </span>
+                <span className={`text-xs font-medium px-2 py-0.5 rounded ${
+                  planHours.assigned === planHours.total
+                    ? 'bg-green-100 text-green-800'
+                    : 'bg-amber-100 text-amber-800'
+                }`}>
+                  {parseFloat(planHours.assigned.toFixed(1))}/{parseFloat(planHours.total.toFixed(1))}h
+                </span>
                 {plan.isReleased && (
                   <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
                     {t('schedule.released')}
@@ -312,15 +539,17 @@ export function SchedulingPage() {
                 <button
                   onClick={() => autoAssignMutation.mutate(plan.id)}
                   disabled={autoAssignMutation.isPending}
-                  className="bg-indigo-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
+                  className="flex items-center gap-1.5 bg-indigo-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 shadow-sm"
                 >
+                  <Wand2 className="w-3.5 h-3.5" />
                   {autoAssignMutation.isPending ? '...' : t('schedule.autoAssign')}
                 </button>
                 <button
                   onClick={() => conflictMutation.mutate(plan.id)}
                   disabled={conflictMutation.isPending}
-                  className="bg-orange-500 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-orange-600 disabled:opacity-50"
+                  className="flex items-center gap-1.5 bg-orange-500 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-orange-600 disabled:opacity-50 shadow-sm"
                 >
+                  <AlertTriangle className="w-3.5 h-3.5" />
                   {t('schedule.checkConflicts')}
                 </button>
                 <button
@@ -330,56 +559,157 @@ export function SchedulingPage() {
                       data: { isReleased: !plan.isReleased },
                     })
                   }
-                  className={`px-3 py-1.5 rounded text-sm font-medium ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium shadow-sm ${
                     plan.isReleased
                       ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                       : 'bg-green-600 text-white hover:bg-green-700'
                   }`}
                 >
+                  {plan.isReleased ? <Lock className="w-3.5 h-3.5" /> : <Send className="w-3.5 h-3.5" />}
                   {plan.isReleased ? t('schedule.unrelease') : t('schedule.release')}
                 </button>
                 <button
                   onClick={() => {
                     if (confirm(t('schedule.deleteConfirm'))) deletePlanMutation.mutate(plan.id);
                   }}
-                  className="bg-red-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-red-700"
+                  className="flex items-center gap-1.5 bg-red-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-red-700 shadow-sm"
                 >
+                  <Trash2 className="w-3.5 h-3.5" />
                   {t('common.delete')}
                 </button>
               </div>
             </div>
 
-            {/* Conflict summary */}
-            {conflicts.length > 0 && (
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3 mb-4">
-                <h3 className="text-sm font-semibold text-red-800 mb-2">
-                  {conflicts.length} {t('schedule.conflictsFound')}
-                </h3>
-                <ul className="text-xs text-red-700 space-y-1 max-h-32 overflow-y-auto">
-                  {conflicts.map((c, i) => (
-                    <li key={i}>
-                      {c.date} {c.startTime}-{c.endTime}: {c.detail}
-                    </li>
-                  ))}
-                </ul>
+            {/* Tab bar */}
+            <div className="flex border-b border-gray-200 mb-4">
+              <button
+                onClick={() => setActiveTab('schedule')}
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+                  activeTab === 'schedule'
+                    ? 'border-blue-600 text-blue-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                {t('schedule.tabSchedule')}
+              </button>
+              <button
+                onClick={() => setActiveTab('activity')}
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+                  activeTab === 'activity'
+                    ? 'border-blue-600 text-blue-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                {t('schedule.tabActivity')}
+              </button>
+            </div>
+
+            {/* Activity Log Tab */}
+            {activeTab === 'activity' && (
+              <div className="bg-white rounded-lg shadow p-4">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4">{t('schedule.activityLog')}</h3>
+                {activitiesLoading && (
+                  <div className="text-gray-500 text-sm">{t('common.loading')}</div>
+                )}
+                {!activitiesLoading && (!activities || activities.length === 0) && (
+                  <div className="text-gray-400 text-sm">{t('schedule.noActivities')}</div>
+                )}
+                {!activitiesLoading && activities && activities.length > 0 && (
+                  <div className="space-y-2 max-h-[600px] overflow-y-auto">
+                    {activities.map((entry) => {
+                      const color = ACTIVITY_COLORS[entry.action] || 'text-gray-600';
+                      const icon = ACTIVITY_ICONS[entry.action] || '?';
+                      const relTime = new Date(entry.createdAt).toLocaleString();
+                      return (
+                        <div key={entry.id} className="flex items-start gap-3 py-2 border-b border-gray-100 last:border-0">
+                          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 bg-gray-100 ${color}`}>
+                            {icon}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <div className={`text-sm ${color}`}>
+                              {translateActivity(entry, t)}
+                            </div>
+                            <div className="text-xs text-gray-400 mt-0.5">
+                              {entry.user ? `${entry.user.firstName} ${entry.user.lastName}` : 'System'}
+                              {' — '}
+                              {relTime}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
+
+            {/* Conflict summary */}
+            {activeTab === 'schedule' && (
+            <>
+            {conflicts.length > 0 && (() => {
+              const acknowledgedSlotIds = new Set(
+                plan?.slots.filter((s) => s.conflictAcknowledged).map((s) => s.id) || [],
+              );
+              const activeConflicts = conflicts.filter((c) => !acknowledgedSlotIds.has(c.slotId));
+              if (activeConflicts.length === 0) return null;
+              return (
+                <div className="bg-red-50 border border-red-200 rounded-lg p-3 mb-4">
+                  <h3 className="text-sm font-semibold text-red-800 mb-2">
+                    {activeConflicts.length} {t('schedule.conflictsFound')}
+                  </h3>
+                  <ul className="text-xs text-red-700 space-y-1 max-h-32 overflow-y-auto">
+                    {activeConflicts.map((c, i) => (
+                      <li key={i}>
+                        {c.date} {c.startTime}-{c.endTime}: {translateConflictDetail(c, t)}
+                        {c.absenceNote && <span className="ml-1 italic">({c.absenceNote})</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
 
             {/* Day columns */}
             <div className="space-y-4">
               {Object.entries(slotsByDate)
                 .sort(([a], [b]) => a.localeCompare(b))
-                .map(([date, slots]) => (
+                .map(([date, slots]) => {
+                  const hasApprovable = slots.some((s) => s.status === 'AUTO_SUGGESTED' || s.status === 'SELF_SUGGESTED');
+                  return (
                   <div key={date} className="bg-white rounded-lg shadow overflow-hidden">
-                    <div className="bg-gray-50 px-4 py-2 border-b border-gray-200">
+                    <div className="bg-gray-50 px-4 py-2 border-b border-gray-200 flex items-center justify-between">
                       <h3 className="text-sm font-semibold text-gray-700">{formatDate(date)}</h3>
+                      {hasApprovable && (
+                        <button
+                          onClick={() => approveDayMutation.mutate({ weekPlanId: plan.id, date })}
+                          disabled={approveDayMutation.isPending}
+                          className="text-xs font-medium text-green-700 bg-green-100 hover:bg-green-200 px-2 py-0.5 rounded disabled:opacity-50"
+                        >
+                          {t('schedule.approveDay')}
+                        </button>
+                      )}
                     </div>
                     <div className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
                       {slots.map((slot) => (
                         <div
                           key={slot.id}
-                          className={`border rounded-md p-2 text-xs transition-all duration-150 ${STATUS_COLORS[slot.status]} ${
-                            !slot.assignedEmployeeId ? 'border-dashed' : ''
+                          draggable={!!slot.assignedEmployeeId}
+                          onDragStart={(e) => {
+                            if (slot.assignedEmployeeId) {
+                              setDragSourceSlot({ slotId: slot.id, employeeId: slot.assignedEmployeeId });
+                              setDragEmployee(null);
+                              e.dataTransfer.effectAllowed = 'move';
+                            }
+                          }}
+                          onDragEnd={() => setDragSourceSlot(null)}
+                          onMouseEnter={() => setHoveredSlot({ date: slot.date.split('T')[0], startTime: slot.startTime, endTime: slot.endTime })}
+                          onMouseLeave={() => setHoveredSlot(null)}
+                          className={`border rounded-md p-2 text-xs transition-all duration-150 ${
+                            slot.needsSubstitute
+                              ? 'bg-orange-50 border-orange-300 text-orange-800'
+                              : STATUS_COLORS[slot.status]
+                          } ${
+                            !slot.assignedEmployeeId ? 'border-dashed' : 'cursor-grab'
                           } ${
                             hoveredEmployeeId && slot.assignedEmployeeId === hoveredEmployeeId
                               ? 'ring-2 ring-indigo-500 shadow-md scale-[1.02]'
@@ -399,30 +729,56 @@ export function SchedulingPage() {
                           onDrop={(e) => {
                             e.preventDefault();
                             e.currentTarget.classList.remove('ring-2', 'ring-blue-400');
-                            handleDrop(slot.id);
+                            handleDrop(slot.id, slot.assignedEmployeeId);
                           }}
                         >
                           <div className="flex justify-between items-start mb-1">
                             <span className="font-medium">{slot.startTime} - {slot.endTime}</span>
-                            <span className="text-[10px] uppercase font-semibold opacity-75">
-                              {slot.status.replace('_', ' ')}
-                            </span>
+                            {slot.needsSubstitute ? (
+                              <span className="text-[10px] uppercase font-semibold text-orange-600">
+                                {t('schedule.substituteNeeded')}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] uppercase font-semibold opacity-75">
+                                {slot.status === 'ASSIGNED'
+                                  ? t('schedule.statusAssigned')
+                                  : slot.status === 'AUTO_SUGGESTED'
+                                    ? t('schedule.statusAutoSuggested')
+                                    : slot.status === 'SELF_SUGGESTED'
+                                      ? t('schedule.statusSelfSuggested')
+                                      : slot.status === 'CONFLICT'
+                                        ? t('schedule.statusConflict')
+                                        : t('schedule.statusUnassigned')}
+                              </span>
+                            )}
                           </div>
 
                           {slot.assignedEmployee ? (
                             <div
-                              className="flex items-center justify-between"
                               onMouseEnter={() => setHoveredEmployeeId(slot.assignedEmployeeId)}
                               onMouseLeave={() => setHoveredEmployeeId(null)}
                             >
-                              <span className="cursor-default">{slot.assignedEmployee.firstName} {slot.assignedEmployee.lastName}</span>
-                              <button
-                                onClick={() => assignSlotMutation.mutate({ slotId: slot.id, employeeId: null })}
-                                className="text-red-500 hover:text-red-700 ml-1"
-                                title={t('schedule.unassign')}
-                              >
-                                x
-                              </button>
+                              <div className="flex items-center justify-between">
+                                <span className="cursor-default">{slot.assignedEmployee.firstName} {slot.assignedEmployee.lastName}</span>
+                                <div className="flex items-center gap-1 ml-1">
+                                  {(slot.status === 'AUTO_SUGGESTED' || slot.status === 'SELF_SUGGESTED') && (
+                                    <button
+                                      onClick={() => assignSlotMutation.mutate({ slotId: slot.id, employeeId: slot.assignedEmployeeId })}
+                                      className="text-green-600 hover:text-green-800"
+                                      title={t('schedule.approve')}
+                                    >
+                                      ✓
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() => assignSlotMutation.mutate({ slotId: slot.id, employeeId: null })}
+                                    className="text-red-500 hover:text-red-700"
+                                    title={t('schedule.unassign')}
+                                  >
+                                    x
+                                  </button>
+                                </div>
+                              </div>
                             </div>
                           ) : (
                             <div className="text-gray-400 italic">{t('schedule.unassignedSlot')}</div>
@@ -430,11 +786,37 @@ export function SchedulingPage() {
 
                           {/* Conflict indicator */}
                           {conflictMap[slot.id] && (
-                            <div
-                              className="mt-1 text-[10px] text-red-600 font-medium cursor-help"
-                              title={conflictMap[slot.id].map((c) => c.detail).join('\n')}
-                            >
-                              {t('schedule.conflict')}
+                            <div className={`relative mt-1 group ${slot.conflictAcknowledged ? 'opacity-50' : ''}`}>
+                              <div className="flex items-center gap-1">
+                                <span className={`text-[10px] font-medium cursor-help ${slot.conflictAcknowledged ? 'text-gray-400 line-through' : 'text-red-600'}`}>
+                                  {slot.conflictAcknowledged ? t('schedule.conflictAcknowledged') : t('schedule.conflict')}
+                                </span>
+                                {!slot.conflictAcknowledged ? (
+                                  <button
+                                    onClick={() => acknowledgeConflictMutation.mutate({ slotId: slot.id, acknowledge: true })}
+                                    className="text-[9px] px-1 py-0.5 rounded bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-800"
+                                    title={t('schedule.acknowledgeConflict')}
+                                  >
+                                    {t('schedule.acknowledgeConflict')}
+                                  </button>
+                                ) : (
+                                  <button
+                                    onClick={() => acknowledgeConflictMutation.mutate({ slotId: slot.id, acknowledge: false })}
+                                    className="text-[9px] px-1 py-0.5 rounded bg-red-50 text-red-500 hover:bg-red-100 hover:text-red-700"
+                                    title={t('schedule.unacknowledgeConflict')}
+                                  >
+                                    {t('schedule.unacknowledgeConflict')}
+                                  </button>
+                                )}
+                              </div>
+                              <div className="absolute left-0 bottom-full mb-1 w-56 bg-red-50 border border-red-300 rounded-md shadow-lg p-2 z-50 hidden group-hover:block text-[11px] text-red-800">
+                                {conflictMap[slot.id].map((c, i) => (
+                                  <div key={i} className="mb-1 last:mb-0">
+                                    {translateConflictDetail(c, t)}
+                                    {c.absenceNote && <div className="italic text-red-600">({c.absenceNote})</div>}
+                                  </div>
+                                ))}
+                              </div>
                             </div>
                           )}
 
@@ -445,7 +827,7 @@ export function SchedulingPage() {
                                 <div key={s.id} className="flex items-center justify-between text-[10px]">
                                   <span>
                                     {s.employee.firstName} {s.employee.lastName}
-                                    {s.suggestedBy === 'EMPLOYEE' ? ' (self)' : ' (auto)'}
+                                    {s.suggestedBy === 'EMPLOYEE' ? ` (${t('schedule.suggestionSelf')})` : ` (${t('schedule.suggestionAuto')})`}
                                   </span>
                                   {s.isApproved === null && (
                                     <div className="flex gap-1">
@@ -479,13 +861,16 @@ export function SchedulingPage() {
                       ))}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
             </div>
 
             {Object.keys(slotsByDate).length === 0 && (
               <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">
                 {t('schedule.noSlots')}
               </div>
+            )}
+            </>
             )}
           </div>
 
@@ -511,12 +896,17 @@ export function SchedulingPage() {
                         className={`flex items-center justify-between p-2 rounded border cursor-grab text-sm transition-all duration-150 ${
                           hoveredEmployeeId === emp.id
                             ? 'bg-indigo-50 border-indigo-400 ring-2 ring-indigo-400'
-                            : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
+                            : availableForSlot
+                              ? availableForSlot.has(emp.id)
+                                ? 'bg-green-50 border-green-400 ring-1 ring-green-400'
+                                : 'bg-gray-50 border-gray-200 opacity-40'
+                              : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
                         }`}
                       >
                         <span>{emp.firstName} {emp.lastName}</span>
                         <span className="text-xs text-gray-500">
-                          {(employeeHours[emp.id] || 0).toFixed(1)}h
+                          {parseFloat((employeeHours[emp.id] || 0).toFixed(1))}
+                          {emp.maxDeployableHours != null ? `/${parseFloat(Number(emp.maxDeployableHours).toFixed(1))}` : ''}h
                         </span>
                       </div>
 
@@ -551,18 +941,32 @@ export function SchedulingPage() {
                           {empAbsences.length > 0 && (
                             <div className="mb-2">
                               <div className="font-semibold text-gray-600 mb-1">{t('absence.absences')}</div>
-                              <div className="space-y-0.5">
+                              <div className="space-y-1">
                                 {empAbsences.map((abs) => (
-                                  <div key={abs.id} className="flex items-center gap-1.5 text-gray-700">
-                                    <span
-                                      className="w-2 h-2 rounded-full flex-shrink-0"
-                                      style={{ backgroundColor: abs.absenceType?.color || '#6B7280' }}
-                                    />
-                                    <span className="font-medium">{abs.absenceType?.name}</span>
-                                    <span className="text-gray-500">
-                                      {abs.startDate.slice(0, 10)}
-                                      {abs.startDate.slice(0, 10) !== abs.endDate.slice(0, 10) && ` - ${abs.endDate.slice(0, 10)}`}
-                                    </span>
+                                  <div key={abs.id} className="text-gray-700">
+                                    <div className="flex items-center gap-1.5">
+                                      <span
+                                        className="w-2 h-2 rounded-full flex-shrink-0"
+                                        style={{ backgroundColor: abs.absenceType?.color || '#6B7280' }}
+                                      />
+                                      <span className="font-medium">{abs.absenceType?.name}</span>
+                                      <span className="text-gray-500">
+                                        {abs.startDate.slice(0, 10)}
+                                        {abs.startDate.slice(0, 10) !== abs.endDate.slice(0, 10) && ` - ${abs.endDate.slice(0, 10)}`}
+                                      </span>
+                                    </div>
+                                    {(abs.startTime || abs.endTime) && (
+                                      <div className="ml-3.5 text-gray-500">
+                                        {abs.startTime && abs.endTime
+                                          ? `${abs.startTime} - ${abs.endTime}`
+                                          : abs.startTime
+                                            ? `${t('absence.startTime')}: ${abs.startTime}`
+                                            : `${t('absence.endTime')}: ${abs.endTime}`}
+                                      </div>
+                                    )}
+                                    {abs.note && (
+                                      <div className="ml-3.5 text-gray-400 italic">{abs.note}</div>
+                                    )}
                                   </div>
                                 ))}
                               </div>
@@ -573,14 +977,18 @@ export function SchedulingPage() {
                           {empVacations.length > 0 && (
                             <div>
                               <div className="font-semibold text-gray-600 mb-1">{t('absence.vacations')}</div>
-                              <div className="space-y-0.5">
+                              <div className="space-y-1">
                                 {empVacations.map((vac) => (
-                                  <div key={vac.id} className="flex items-center gap-1.5 text-gray-700">
-                                    <span className="w-2 h-2 rounded-full flex-shrink-0 bg-blue-400" />
-                                    <span className="text-gray-500">
-                                      {vac.startDate.slice(0, 10)} - {vac.endDate.slice(0, 10)}
-                                    </span>
-                                    {vac.note && <span className="text-gray-400">({vac.note})</span>}
+                                  <div key={vac.id} className="text-gray-700">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="w-2 h-2 rounded-full flex-shrink-0 bg-blue-400" />
+                                      <span className="text-gray-500">
+                                        {vac.startDate.slice(0, 10)} - {vac.endDate.slice(0, 10)}
+                                      </span>
+                                    </div>
+                                    {vac.note && (
+                                      <div className="ml-3.5 text-gray-400 italic">{vac.note}</div>
+                                    )}
                                   </div>
                                 ))}
                               </div>

@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { ActivityService } from './activity.service';
 import { SlotStatus } from '@prisma/client';
 
 interface SlotWithMeta {
@@ -24,7 +25,10 @@ interface CandidateEmployee {
 
 @Injectable()
 export class AutoAssignService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private activityService: ActivityService,
+  ) {}
 
   /**
    * Auto-assign employees to unassigned slots in a week plan.
@@ -48,6 +52,43 @@ export class AutoAssignService {
       },
     });
     if (!plan) throw new NotFoundException('Week plan not found');
+
+    // Clear previous auto-suggested slots back to unassigned
+    // Preserve CONFLICT slots that have been acknowledged
+    await this.prisma.scheduleSlot.updateMany({
+      where: {
+        weekPlanId,
+        status: 'AUTO_SUGGESTED',
+      },
+      data: {
+        assignedEmployeeId: null,
+        status: 'UNASSIGNED',
+        needsSubstitute: false,
+      },
+    });
+    await this.prisma.scheduleSlot.updateMany({
+      where: {
+        weekPlanId,
+        status: 'CONFLICT',
+        conflictAcknowledged: false,
+      },
+      data: {
+        assignedEmployeeId: null,
+        status: 'UNASSIGNED',
+        needsSubstitute: false,
+      },
+    });
+
+    // Clear suggestions for all slots in this plan
+    await this.prisma.scheduleSuggestion.deleteMany({
+      where: { scheduleSlot: { weekPlanId } },
+    });
+
+    // Re-fetch slots after clearing
+    const freshSlots = await this.prisma.scheduleSlot.findMany({
+      where: { weekPlanId },
+    });
+    plan.slots = freshSlots;
 
     // Get employees assigned to this location
     const assignments = await this.prisma.employeeLocationAssignment.findMany({
@@ -118,9 +159,9 @@ export class AutoAssignService {
     const assignedHours = new Map<string, number>();
     const assignedCountPerDay = new Map<string, number>(); // "empId-date" → count
 
-    // Initialize from existing assignments
+    // Initialize from existing assignments (count all assigned/auto-suggested slots)
     for (const slot of plan.slots) {
-      if (slot.assignedEmployeeId && slot.status === 'ASSIGNED') {
+      if (slot.assignedEmployeeId && (slot.status === 'ASSIGNED' || slot.status === 'AUTO_SUGGESTED')) {
         const hours = this.slotDurationHours(slot.startTime, slot.endTime);
         assignedHours.set(
           slot.assignedEmployeeId,
@@ -131,10 +172,10 @@ export class AutoAssignService {
       }
     }
 
-    // Sort: critical first, then by candidate count (ascending)
-    const candidateCounts = unassignedSlots.map((slot) => ({
+    // Pre-sort slots: critical first, then by initial candidate count (hardest to fill first)
+    const slotsWithInitialCandidates = unassignedSlots.map((slot) => ({
       slot,
-      candidates: this.findCandidates(
+      initialCandidateCount: this.findCandidates(
         slot,
         employees,
         absences,
@@ -142,21 +183,32 @@ export class AutoAssignService {
         assignedHours,
         assignedCountPerDay,
         plan.location.maxDeploymentsPerDay,
-      ),
+      ).length,
     }));
 
-    candidateCounts.sort((a, b) => {
+    slotsWithInitialCandidates.sort((a, b) => {
       // Critical first
       if (a.slot.isCritical && !b.slot.isCritical) return -1;
       if (!a.slot.isCritical && b.slot.isCritical) return 1;
       // Fewest alternatives first
-      return a.candidates.length - b.candidates.length;
+      return a.initialCandidateCount - b.initialCandidateCount;
     });
 
     let assigned = 0;
     let conflicts = 0;
 
-    for (const { slot, candidates } of candidateCounts) {
+    for (const { slot } of slotsWithInitialCandidates) {
+      // Re-evaluate candidates with current tracking state to avoid conflicts
+      const candidates = this.findCandidates(
+        slot,
+        employees,
+        absences,
+        vacations,
+        assignedHours,
+        assignedCountPerDay,
+        plan.location.maxDeploymentsPerDay,
+      );
+
       if (candidates.length === 0) continue;
 
       // Pick candidate with least assigned hours (even workload)
@@ -174,6 +226,7 @@ export class AutoAssignService {
         data: {
           assignedEmployeeId: chosen.id,
           status: 'AUTO_SUGGESTED',
+          needsSubstitute: false,
         },
       });
 
@@ -192,6 +245,13 @@ export class AutoAssignService {
         lastModifiedAt: new Date(),
         lastModifiedById: userId,
       },
+    });
+
+    // Log activity
+    const totalUnassigned = slotsWithInitialCandidates.length - assigned;
+    await this.activityService.log(weekPlanId, 'AUTO_ASSIGN', userId, {
+      assigned,
+      unassigned: totalUnassigned,
     });
 
     // Return updated plan

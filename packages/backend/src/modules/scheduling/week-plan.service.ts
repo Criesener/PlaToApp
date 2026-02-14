@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SlotGeneratorService } from './slot-generator.service';
+import { ActivityService } from './activity.service';
 import { CreateWeekPlanDto } from './dto/create-week-plan.dto';
 import { UpdateWeekPlanDto } from './dto/update-week-plan.dto';
 import { SlotStatus } from '@prisma/client';
@@ -34,6 +35,7 @@ export class WeekPlanService {
   constructor(
     private prisma: PrismaService,
     private slotGenerator: SlotGeneratorService,
+    private activityService: ActivityService,
   ) {}
 
   async findByLocation(locationId: string) {
@@ -87,6 +89,11 @@ export class WeekPlanService {
     // Generate slots
     await this.slotGenerator.generateSlots(plan.id, dto.locationId, weekStart);
 
+    // Log activity
+    await this.activityService.log(plan.id, 'PLAN_CREATED', null, {
+      weekStart: weekStart.toISOString().slice(0, 10),
+    });
+
     // Return full plan with slots
     return this.findOne(plan.id);
   }
@@ -114,11 +121,20 @@ export class WeekPlanService {
       data,
     });
 
+    // Log release/unrelease activity
+    if (dto.isReleased !== undefined) {
+      const action = dto.isReleased ? 'RELEASED' : 'UNRELEASED';
+      await this.activityService.log(id, action, userId);
+    }
+
     return this.findOne(id);
   }
 
   async remove(id: string) {
-    await this.findOne(id);
+    const plan = await this.findOne(id);
+    await this.activityService.log(id, 'PLAN_DELETED', null, {
+      weekStart: plan.weekStartDate.toString().slice(0, 10),
+    });
     await this.prisma.weekPlan.delete({ where: { id } });
     return { message: 'Week plan deleted' };
   }
@@ -134,12 +150,35 @@ export class WeekPlanService {
 
     const status: SlotStatus = employeeId ? 'ASSIGNED' : 'UNASSIGNED';
 
+    // Look up employee name for activity log
+    let employeeName: string | undefined;
+    if (employeeId) {
+      const emp = await this.prisma.employee.findUnique({
+        where: { id: employeeId },
+        select: { firstName: true, lastName: true },
+      });
+      if (emp) employeeName = `${emp.firstName} ${emp.lastName}`;
+    } else if (slot.assignedEmployeeId) {
+      const emp = await this.prisma.employee.findUnique({
+        where: { id: slot.assignedEmployeeId },
+        select: { firstName: true, lastName: true },
+      });
+      if (emp) employeeName = `${emp.firstName} ${emp.lastName}`;
+    }
+
     await this.prisma.scheduleSlot.update({
       where: { id: slotId },
       data: {
         assignedEmployeeId: employeeId,
         status,
+        needsSubstitute: false,
+        conflictAcknowledged: false,
       },
+    });
+
+    // Clear pending suggestions for this slot
+    await this.prisma.scheduleSuggestion.deleteMany({
+      where: { scheduleSlotId: slotId },
     });
 
     // Track modification on the week plan
@@ -151,10 +190,58 @@ export class WeekPlanService {
       },
     });
 
+    // Log activity
+    const action = employeeId ? 'SLOT_ASSIGNED' : 'SLOT_UNASSIGNED';
+    await this.activityService.log(slot.weekPlanId, action, userId, {
+      employeeName,
+      date: slot.date.toISOString().slice(0, 10),
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    });
+
     return this.prisma.scheduleSlot.findUnique({
       where: { id: slotId },
       include: SLOT_INCLUDE,
     });
+  }
+
+  async approveDaySlots(weekPlanId: string, date: string, userId: string) {
+    const result = await this.prisma.scheduleSlot.updateMany({
+      where: {
+        weekPlanId,
+        date: new Date(date),
+        status: { in: ['AUTO_SUGGESTED', 'SELF_SUGGESTED'] },
+        assignedEmployeeId: { not: null },
+      },
+      data: { status: 'ASSIGNED', needsSubstitute: false },
+    });
+
+    await this.prisma.weekPlan.update({
+      where: { id: weekPlanId },
+      data: { lastModifiedAt: new Date(), lastModifiedById: userId },
+    });
+
+    // Log activity
+    await this.activityService.log(weekPlanId, 'APPROVE_DAY', userId, {
+      date,
+      count: result.count,
+    });
+
+    return { approved: result.count };
+  }
+
+  async acknowledgeConflict(slotId: string, acknowledge = true) {
+    const slot = await this.prisma.scheduleSlot.findUnique({
+      where: { id: slotId },
+    });
+    if (!slot) throw new NotFoundException('Slot not found');
+
+    await this.prisma.scheduleSlot.update({
+      where: { id: slotId },
+      data: { conflictAcknowledged: acknowledge },
+    });
+
+    return { conflictAcknowledged: acknowledge };
   }
 
   async getSlot(slotId: string) {
@@ -183,6 +270,9 @@ export class WeekPlanService {
       plan.locationId,
       new Date(plan.weekStartDate),
     );
+
+    // Log activity
+    await this.activityService.log(weekPlanId, 'SLOTS_REGENERATED', null);
 
     return this.findOne(weekPlanId);
   }

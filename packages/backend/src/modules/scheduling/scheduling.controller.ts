@@ -12,24 +12,30 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { PrismaService } from '../prisma/prisma.service';
 import { WeekPlanService } from './week-plan.service';
 import { AutoAssignService } from './auto-assign.service';
 import { ConflictService } from './conflict.service';
 import { SuggestionService } from './suggestion.service';
 import { InternalScheduleService } from './internal-schedule.service';
+import { ActivityService } from './activity.service';
 import { CreateWeekPlanDto } from './dto/create-week-plan.dto';
 import { UpdateWeekPlanDto } from './dto/update-week-plan.dto';
 import { AssignSlotDto } from './dto/assign-slot.dto';
+import { AcknowledgeConflictDto } from './dto/acknowledge-conflict.dto';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 
 @Controller('scheduling')
 @UseGuards(JwtAuthGuard)
 export class SchedulingController {
   constructor(
+    private prisma: PrismaService,
     private weekPlanService: WeekPlanService,
     private autoAssignService: AutoAssignService,
     private conflictService: ConflictService,
     private suggestionService: SuggestionService,
     private internalScheduleService: InternalScheduleService,
+    private activityService: ActivityService,
   ) {}
 
   // ─── Week Plans ──────────────────────────────────────────────
@@ -55,7 +61,7 @@ export class SchedulingController {
     @Body() dto: UpdateWeekPlanDto,
     @Request() req: any,
   ) {
-    return this.weekPlanService.update(id, dto, req.user.sub);
+    return this.weekPlanService.update(id, dto, req.user.id);
   }
 
   @Delete('week-plans/:id')
@@ -68,6 +74,13 @@ export class SchedulingController {
     return this.weekPlanService.regenerateSlots(id);
   }
 
+  // ─── Activity Log ───────────────────────────────────────────
+
+  @Get('week-plans/:id/activities')
+  getActivities(@Param('id') weekPlanId: string) {
+    return this.activityService.getByWeekPlan(weekPlanId);
+  }
+
   // ─── Slot Assignment ─────────────────────────────────────────
 
   @Patch('slots/:id/assign')
@@ -76,7 +89,7 @@ export class SchedulingController {
     @Body() dto: AssignSlotDto,
     @Request() req: any,
   ) {
-    return this.weekPlanService.assignSlot(slotId, dto.employeeId, req.user.sub);
+    return this.weekPlanService.assignSlot(slotId, dto.employeeId, req.user.id);
   }
 
   @Get('slots/:id')
@@ -84,11 +97,28 @@ export class SchedulingController {
     return this.weekPlanService.getSlot(slotId);
   }
 
+  @Patch('slots/:id/acknowledge-conflict')
+  acknowledgeConflict(
+    @Param('id') slotId: string,
+    @Body() dto: AcknowledgeConflictDto,
+  ) {
+    return this.weekPlanService.acknowledgeConflict(slotId, dto.acknowledge ?? true);
+  }
+
+  @Post('week-plans/:id/approve-day')
+  approveDay(
+    @Param('id') weekPlanId: string,
+    @Body('date') date: string,
+    @Request() req: any,
+  ) {
+    return this.weekPlanService.approveDaySlots(weekPlanId, date, req.user.id);
+  }
+
   // ─── Auto-Assignment ─────────────────────────────────────────
 
   @Post('week-plans/:id/auto-assign')
   autoAssign(@Param('id') weekPlanId: string, @Request() req: any) {
-    return this.autoAssignService.autoAssign(weekPlanId, req.user.sub);
+    return this.autoAssignService.autoAssign(weekPlanId, req.user.id);
   }
 
   // ─── Conflict Detection ──────────────────────────────────────
@@ -98,11 +128,36 @@ export class SchedulingController {
     return this.conflictService.detectConflicts(weekPlanId);
   }
 
+  @Post('check-absence-conflicts')
+  async checkAbsenceConflicts(
+    @Body()
+    body: {
+      employeeId: string;
+      startDate: string;
+      endDate: string;
+      startTime?: string;
+      endTime?: string;
+    },
+  ) {
+    return this.conflictService.checkAbsenceConflicts(
+      body.employeeId,
+      body.startDate,
+      body.endDate,
+      body.startTime,
+      body.endTime,
+    );
+  }
+
   // ─── Employee Suggestions ────────────────────────────────────
 
   @Post('slots/:id/suggest')
   suggestSelf(@Param('id') slotId: string, @Request() req: any) {
-    return this.suggestionService.suggestSelf(slotId, req.user.sub);
+    return this.suggestionService.suggestSelf(slotId, req.user.id);
+  }
+
+  @Post('slots/:id/request-substitute')
+  requestSubstitute(@Param('id') slotId: string, @Request() req: any) {
+    return this.suggestionService.requestSubstitute(slotId, req.user.id);
   }
 
   @Patch('suggestions/:id/approve')
@@ -114,7 +169,7 @@ export class SchedulingController {
     return this.suggestionService.approveSuggestion(
       suggestionId,
       isApproved,
-      req.user.sub,
+      req.user.id,
     );
   }
 
@@ -128,7 +183,7 @@ export class SchedulingController {
   @Get('internal/:locationId')
   getInternalSchedule(
     @Param('locationId') locationId: string,
-    @CurrentUser('sub') userId: string,
+    @CurrentUser('id') userId: string,
     @Query('weekStartDate') weekStartDate?: string,
   ) {
     return this.internalScheduleService.getInternalSchedule(
@@ -141,8 +196,228 @@ export class SchedulingController {
   @Get('internal/:locationId/weeks')
   listReleasedWeeks(
     @Param('locationId') locationId: string,
-    @CurrentUser('sub') userId: string,
+    @CurrentUser('id') userId: string,
   ) {
     return this.internalScheduleService.listReleasedWeeks(locationId, userId);
+  }
+
+  // ─── Self-Service Absence (for employees) ──────────────────
+
+  @Get('absence-types/:locationId')
+  async getAbsenceTypesForLocation(
+    @Param('locationId') locationId: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    // Verify the user is assigned to this location
+    const employee = await this.prisma.employee.findUnique({ where: { userId } });
+    if (!employee) throw new ForbiddenException('No employee record linked');
+    const assignment = await this.prisma.employeeLocationAssignment.findUnique({
+      where: { employeeId_locationId: { employeeId: employee.id, locationId } },
+    });
+    if (!assignment) throw new ForbiddenException('Not assigned to this location');
+
+    return this.prisma.absenceType.findMany({ where: { locationId }, orderBy: { name: 'asc' } });
+  }
+
+  @Post('self-absence')
+  async createSelfAbsence(
+    @CurrentUser('id') userId: string,
+    @Body() body: {
+      absenceTypeId: string;
+      startDate: string;
+      endDate: string;
+      startTime?: string;
+      endTime?: string;
+      note?: string;
+    },
+  ) {
+    const employee = await this.prisma.employee.findUnique({ where: { userId } });
+    if (!employee) throw new ForbiddenException('No employee record linked');
+
+    const absenceType = await this.prisma.absenceType.findUnique({
+      where: { id: body.absenceTypeId },
+    });
+    if (!absenceType) throw new NotFoundException('Absence type not found');
+
+    return this.prisma.absence.create({
+      data: {
+        employeeId: employee.id,
+        absenceTypeId: body.absenceTypeId,
+        startDate: new Date(body.startDate),
+        endDate: new Date(body.endDate),
+        startTime: body.startTime || null,
+        endTime: body.endTime || null,
+        note: body.note || null,
+      },
+      include: {
+        absenceType: { select: { id: true, name: true, color: true } },
+      },
+    });
+  }
+
+  @Patch('self-absence/:id')
+  async updateSelfAbsence(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() body: {
+      absenceTypeId?: string;
+      startDate?: string;
+      endDate?: string;
+      startTime?: string;
+      endTime?: string;
+      note?: string;
+    },
+  ) {
+    const employee = await this.prisma.employee.findUnique({ where: { userId } });
+    if (!employee) throw new ForbiddenException('No employee record linked');
+
+    const absence = await this.prisma.absence.findUnique({ where: { id } });
+    if (!absence) throw new NotFoundException('Absence not found');
+    if (absence.employeeId !== employee.id) throw new ForbiddenException('Not your absence');
+
+    return this.prisma.absence.update({
+      where: { id },
+      data: {
+        ...(body.absenceTypeId !== undefined && { absenceTypeId: body.absenceTypeId }),
+        ...(body.startDate !== undefined && { startDate: new Date(body.startDate) }),
+        ...(body.endDate !== undefined && { endDate: new Date(body.endDate) }),
+        ...(body.startTime !== undefined && { startTime: body.startTime || null }),
+        ...(body.endTime !== undefined && { endTime: body.endTime || null }),
+        ...(body.note !== undefined && { note: body.note || null }),
+      },
+      include: {
+        absenceType: { select: { id: true, name: true, color: true } },
+      },
+    });
+  }
+
+  @Delete('self-absence/:id')
+  async deleteSelfAbsence(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+  ) {
+    const employee = await this.prisma.employee.findUnique({ where: { userId } });
+    if (!employee) throw new ForbiddenException('No employee record linked');
+
+    const absence = await this.prisma.absence.findUnique({ where: { id } });
+    if (!absence) throw new NotFoundException('Absence not found');
+    if (absence.employeeId !== employee.id) throw new ForbiddenException('Not your absence');
+
+    await this.prisma.absence.delete({ where: { id } });
+    return { message: 'Absence deleted' };
+  }
+
+  // ─── Self-Service My Data (for employees) ─────────────────
+
+  @Get('my-employee')
+  async getMyEmployee(@CurrentUser('id') userId: string) {
+    const employee = await this.prisma.employee.findUnique({
+      where: { userId },
+      include: {
+        locationAssignments: {
+          include: { location: { select: { id: true, name: true } } },
+        },
+      },
+    });
+    if (!employee) throw new ForbiddenException('No employee record linked');
+    return employee;
+  }
+
+  @Get('my-absences')
+  async getMyAbsences(@CurrentUser('id') userId: string) {
+    const employee = await this.prisma.employee.findUnique({ where: { userId } });
+    if (!employee) throw new ForbiddenException('No employee record linked');
+
+    return this.prisma.absence.findMany({
+      where: { employeeId: employee.id },
+      include: {
+        absenceType: { select: { id: true, name: true, color: true } },
+      },
+      orderBy: { startDate: 'desc' },
+    });
+  }
+
+  @Get('my-vacations')
+  async getMyVacations(@CurrentUser('id') userId: string) {
+    const employee = await this.prisma.employee.findUnique({ where: { userId } });
+    if (!employee) throw new ForbiddenException('No employee record linked');
+
+    return this.prisma.vacation.findMany({
+      where: { employeeId: employee.id },
+      orderBy: { startDate: 'desc' },
+    });
+  }
+
+  @Post('self-vacation')
+  async createSelfVacation(
+    @CurrentUser('id') userId: string,
+    @Body() body: {
+      startDate: string;
+      endDate: string;
+      isHalfDayStart?: boolean;
+      isHalfDayEnd?: boolean;
+      note?: string;
+    },
+  ) {
+    const employee = await this.prisma.employee.findUnique({ where: { userId } });
+    if (!employee) throw new ForbiddenException('No employee record linked');
+
+    return this.prisma.vacation.create({
+      data: {
+        employeeId: employee.id,
+        startDate: new Date(body.startDate),
+        endDate: new Date(body.endDate),
+        isHalfDayStart: body.isHalfDayStart ?? false,
+        isHalfDayEnd: body.isHalfDayEnd ?? false,
+        note: body.note || null,
+      },
+    });
+  }
+
+  @Patch('self-vacation/:id')
+  async updateSelfVacation(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() body: {
+      startDate?: string;
+      endDate?: string;
+      isHalfDayStart?: boolean;
+      isHalfDayEnd?: boolean;
+      note?: string;
+    },
+  ) {
+    const employee = await this.prisma.employee.findUnique({ where: { userId } });
+    if (!employee) throw new ForbiddenException('No employee record linked');
+
+    const vacation = await this.prisma.vacation.findUnique({ where: { id } });
+    if (!vacation) throw new NotFoundException('Vacation not found');
+    if (vacation.employeeId !== employee.id) throw new ForbiddenException('Not your vacation');
+
+    return this.prisma.vacation.update({
+      where: { id },
+      data: {
+        ...(body.startDate !== undefined && { startDate: new Date(body.startDate) }),
+        ...(body.endDate !== undefined && { endDate: new Date(body.endDate) }),
+        ...(body.isHalfDayStart !== undefined && { isHalfDayStart: body.isHalfDayStart }),
+        ...(body.isHalfDayEnd !== undefined && { isHalfDayEnd: body.isHalfDayEnd }),
+        ...(body.note !== undefined && { note: body.note || null }),
+      },
+    });
+  }
+
+  @Delete('self-vacation/:id')
+  async deleteSelfVacation(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+  ) {
+    const employee = await this.prisma.employee.findUnique({ where: { userId } });
+    if (!employee) throw new ForbiddenException('No employee record linked');
+
+    const vacation = await this.prisma.vacation.findUnique({ where: { id } });
+    if (!vacation) throw new NotFoundException('Vacation not found');
+    if (vacation.employeeId !== employee.id) throw new ForbiddenException('Not your vacation');
+
+    await this.prisma.vacation.delete({ where: { id } });
+    return { message: 'Vacation deleted' };
   }
 }

@@ -5,10 +5,14 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { ActivityService } from './activity.service';
 
 @Injectable()
 export class SuggestionService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private activityService: ActivityService,
+  ) {}
 
   /**
    * Employee volunteers for a slot (self-suggestion).
@@ -42,8 +46,11 @@ export class SuggestionService {
       throw new ForbiddenException('You are not assigned to this location');
     }
 
-    // Check slot is unassigned or auto-suggested (accepting volunteers)
-    if (slot.status !== 'UNASSIGNED' && slot.status !== 'AUTO_SUGGESTED') {
+    // Check slot is available for suggestions:
+    // - unassigned or auto-suggested slots
+    // - slots flagged as needing a substitute
+    const isOpenSlot = slot.status === 'UNASSIGNED' || slot.status === 'AUTO_SUGGESTED';
+    if (!isOpenSlot && !slot.needsSubstitute) {
       throw new BadRequestException('This slot is not available for suggestions');
     }
 
@@ -79,7 +86,57 @@ export class SuggestionService {
       });
     }
 
+    // Log activity
+    await this.activityService.log(slot.weekPlanId, 'SUGGEST_SELF', userId, {
+      employeeName: `${employee.firstName} ${employee.lastName}`,
+      date: slot.date.toISOString().slice(0, 10),
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    });
+
     return suggestion;
+  }
+
+  /**
+   * Employee requests a substitute for their assigned shift.
+   * Flags the slot so other employees can see it and volunteer.
+   */
+  async requestSubstitute(slotId: string, userId: string) {
+    const slot = await this.prisma.scheduleSlot.findUnique({
+      where: { id: slotId },
+      include: { weekPlan: true, assignedEmployee: true },
+    });
+    if (!slot) throw new NotFoundException('Slot not found');
+
+    // Find employee linked to this user
+    const employee = await this.prisma.employee.findUnique({
+      where: { userId },
+    });
+    if (!employee) {
+      throw new ForbiddenException('No employee record linked to your account');
+    }
+
+    // Only the assigned employee can request a substitute
+    if (slot.assignedEmployeeId !== employee.id) {
+      throw new ForbiddenException('You are not assigned to this slot');
+    }
+
+    // Toggle the flag
+    const updated = await this.prisma.scheduleSlot.update({
+      where: { id: slotId },
+      data: { needsSubstitute: !slot.needsSubstitute },
+    });
+
+    // Log activity
+    const action = updated.needsSubstitute ? 'REQUEST_SUBSTITUTE' : 'CANCEL_SUBSTITUTE';
+    await this.activityService.log(slot.weekPlanId, action, userId, {
+      employeeName: `${employee.firstName} ${employee.lastName}`,
+      date: slot.date.toISOString().slice(0, 10),
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    });
+
+    return { needsSubstitute: updated.needsSubstitute };
   }
 
   /**
@@ -115,6 +172,7 @@ export class SuggestionService {
         data: {
           assignedEmployeeId: suggestion.employeeId,
           status: 'ASSIGNED',
+          needsSubstitute: false,
         },
       });
 
@@ -127,6 +185,20 @@ export class SuggestionService {
         },
       });
     }
+
+    // Log activity
+    const action = isApproved ? 'SUGGESTION_APPROVED' : 'SUGGESTION_REJECTED';
+    await this.activityService.log(
+      suggestion.scheduleSlot.weekPlanId,
+      action,
+      userId,
+      {
+        employeeName: `${suggestion.employee.firstName} ${suggestion.employee.lastName}`,
+        date: suggestion.scheduleSlot.date.toISOString().slice(0, 10),
+        startTime: suggestion.scheduleSlot.startTime,
+        endTime: suggestion.scheduleSlot.endTime,
+      },
+    );
 
     return this.prisma.scheduleSuggestion.findUnique({
       where: { id: suggestionId },
