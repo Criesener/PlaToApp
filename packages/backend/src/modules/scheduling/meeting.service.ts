@@ -1,0 +1,128 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateMeetingDto } from './dto/create-meeting.dto';
+import { UpdateMeetingDto } from './dto/update-meeting.dto';
+
+export interface MeetingTimeBlock {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+}
+
+@Injectable()
+export class MeetingService {
+  constructor(private prisma: PrismaService) {}
+
+  async findAll() {
+    return this.prisma.recurringMeeting.findMany({
+      include: {
+        participants: {
+          include: {
+            employee: {
+              select: { id: true, firstName: true, lastName: true },
+            },
+          },
+        },
+        createdBy: { select: { id: true, firstName: true, lastName: true } },
+      },
+      orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
+    });
+  }
+
+  async findOne(id: string) {
+    const meeting = await this.prisma.recurringMeeting.findUnique({
+      where: { id },
+      include: {
+        participants: {
+          include: {
+            employee: {
+              select: { id: true, firstName: true, lastName: true },
+            },
+          },
+        },
+        createdBy: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+    if (!meeting) throw new NotFoundException('Meeting not found');
+    return meeting;
+  }
+
+  async create(dto: CreateMeetingDto, userId: string) {
+    const meeting = await this.prisma.recurringMeeting.create({
+      data: {
+        name: dto.name,
+        dayOfWeek: dto.dayOfWeek,
+        startTime: dto.startTime,
+        endTime: dto.endTime,
+        createdById: userId,
+        participants: {
+          create: dto.participantIds.map((employeeId) => ({ employeeId })),
+        },
+      },
+    });
+    return this.findOne(meeting.id);
+  }
+
+  async update(id: string, dto: UpdateMeetingDto) {
+    const meeting = await this.prisma.recurringMeeting.findUnique({ where: { id } });
+    if (!meeting) throw new NotFoundException('Meeting not found');
+
+    // Update basic fields
+    const data: any = {};
+    if (dto.name !== undefined) data.name = dto.name;
+    if (dto.dayOfWeek !== undefined) data.dayOfWeek = dto.dayOfWeek;
+    if (dto.startTime !== undefined) data.startTime = dto.startTime;
+    if (dto.endTime !== undefined) data.endTime = dto.endTime;
+    if (dto.isActive !== undefined) data.isActive = dto.isActive;
+
+    await this.prisma.recurringMeeting.update({ where: { id }, data });
+
+    // Update participants if provided
+    if (dto.participantIds !== undefined) {
+      await this.prisma.recurringMeetingParticipant.deleteMany({ where: { meetingId: id } });
+      if (dto.participantIds.length > 0) {
+        await this.prisma.recurringMeetingParticipant.createMany({
+          data: dto.participantIds.map((employeeId) => ({ meetingId: id, employeeId })),
+        });
+      }
+    }
+
+    return this.findOne(id);
+  }
+
+  async remove(id: string) {
+    const meeting = await this.prisma.recurringMeeting.findUnique({ where: { id } });
+    if (!meeting) throw new NotFoundException('Meeting not found');
+    await this.prisma.recurringMeeting.delete({ where: { id } });
+    return { message: 'Meeting deleted' };
+  }
+
+  /**
+   * Build a map of employeeId → MeetingTimeBlock[] for use in auto-assign.
+   * Only returns active meetings.
+   */
+  async getEmployeeMeetings(employeeIds: string[]): Promise<Map<string, MeetingTimeBlock[]>> {
+    const participants = await this.prisma.recurringMeetingParticipant.findMany({
+      where: {
+        employeeId: { in: employeeIds },
+        meeting: { isActive: true },
+      },
+      include: {
+        meeting: {
+          select: { dayOfWeek: true, startTime: true, endTime: true },
+        },
+      },
+    });
+
+    const map = new Map<string, MeetingTimeBlock[]>();
+    for (const p of participants) {
+      if (!map.has(p.employeeId)) map.set(p.employeeId, []);
+      map.get(p.employeeId)!.push({
+        dayOfWeek: p.meeting.dayOfWeek,
+        startTime: p.meeting.startTime,
+        endTime: p.meeting.endTime,
+      });
+    }
+    return map;
+  }
+}

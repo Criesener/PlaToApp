@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActivityService } from './activity.service';
+import { MeetingService, MeetingTimeBlock } from './meeting.service';
 import { SlotStatus } from '@prisma/client';
 
 interface SlotWithMeta {
@@ -28,6 +29,7 @@ export class AutoAssignService {
   constructor(
     private prisma: PrismaService,
     private activityService: ActivityService,
+    private meetingService: MeetingService,
   ) {}
 
   /**
@@ -122,6 +124,10 @@ export class AutoAssignService {
       availabilities: a.employee.availabilities,
     }));
 
+    // Build meeting schedule map for all employees
+    const employeeIds = employees.map((e) => e.id);
+    const meetingMap = await this.meetingService.getEmployeeMeetings(employeeIds);
+
     // Build criticality lookup from operating intervals and exceptions
     const criticalMap = this.buildCriticalMap(plan.location);
 
@@ -183,6 +189,7 @@ export class AutoAssignService {
         assignedHours,
         assignedCountPerDay,
         plan.location.maxDeploymentsPerDay,
+        meetingMap,
       ).length,
     }));
 
@@ -207,6 +214,7 @@ export class AutoAssignService {
         assignedHours,
         assignedCountPerDay,
         plan.location.maxDeploymentsPerDay,
+        meetingMap,
       );
 
       if (candidates.length === 0) continue;
@@ -300,6 +308,7 @@ export class AutoAssignService {
     assignedHours: Map<string, number>,
     assignedCountPerDay: Map<string, number>,
     maxDeploymentsPerDay: number,
+    meetingMap: Map<string, MeetingTimeBlock[]>,
   ): CandidateEmployee[] {
     const slotDate = this.dateToString(new Date(slot.date));
     const slotDow = new Date(slot.date).getDay();
@@ -339,12 +348,22 @@ export class AutoAssignService {
       });
       if (onVacation) return false;
 
-      // 4. Check max deployments per day at this location
+      // 4. Check recurring meetings — skip if employee has a meeting overlapping this slot
+      const empMeetings = meetingMap.get(emp.id) || [];
+      const hasMeetingConflict = empMeetings.some(
+        (m) =>
+          m.dayOfWeek === slotDow &&
+          slot.startTime < m.endTime &&
+          slot.endTime > m.startTime,
+      );
+      if (hasMeetingConflict) return false;
+
+      // 5. Check max deployments per day at this location
       const dayKey = `${emp.id}-${slotDate}`;
       const dayCount = assignedCountPerDay.get(dayKey) || 0;
       if (dayCount >= maxDeploymentsPerDay) return false;
 
-      // 5. Check max deployable hours
+      // 6. Check max deployable hours
       if (emp.maxDeployableHours !== null) {
         const currentHours = assignedHours.get(emp.id) || 0;
         const slotHours = this.slotDurationHours(slot.startTime, slot.endTime);

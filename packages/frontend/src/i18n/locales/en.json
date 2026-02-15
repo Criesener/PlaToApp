@@ -45,7 +45,8 @@
     "absences": "Absences",
     "profile": "Profile",
     "settings": "Settings",
-    "users": "Users"
+    "users": "Users",
+    "meetings": "Meetings"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -202,7 +203,20 @@
     "tabSchedule": "Schedule",
     "tabActivity": "Activity Log",
     "activityLog": "Activity Log",
-    "noActivities": "No activities recorded yet"
+    "noActivities": "No activities recorded yet",
+    "copyPlan": "Copy Plan",
+    "copyTarget": "Select target week...",
+    "planCopied": "Plan copied",
+    "export": "Export",
+    "exportPdf": "Export as PDF",
+    "exportExcel": "Export as Excel",
+    "saveTemplate": "Save Template",
+    "applyTemplate": "Apply Template",
+    "templateName": "Template Name",
+    "templateSaved": "Template saved",
+    "templateApplied": "Template applied",
+    "noTemplates": "No templates saved for this location",
+    "slots": "slots"
   },
   "activity": {
     "PLAN_CREATED": "Plan created",
@@ -218,7 +232,10 @@
     "SUGGESTION_APPROVED": "{{employee}} approved for {{date}} {{time}}",
     "SUGGESTION_REJECTED": "{{employee}} rejected for {{date}} {{time}}",
     "SLOTS_REGENERATED": "Slots regenerated",
-    "PLAN_DELETED": "Plan deleted"
+    "PLAN_DELETED": "Plan deleted",
+    "TEMPLATE_SAVED": "Template \"{{name}}\" saved",
+    "TEMPLATE_APPLIED": "Template \"{{name}}\" applied ({{count}} slots)",
+    "PLAN_COPIED": "Plan copied to week {{weekStart}}"
   },
   "publicSchedule": {
     "title": "Public Schedule",
@@ -280,6 +297,22 @@
     "reasonVacation": "{{name}} is on vacation {{from}} to {{to}}",
     "reasonUnavailable": "{{name}} has no availability for {{time}}",
     "reasonMaxDeployments": "{{name}} has {{count}} deployments on {{date}} (max: {{max}})",
-    "reasonMaxHours": "{{name}} has {{total}}h this week (max: {{max}}h)"
+    "reasonMaxHours": "{{name}} has {{total}}h this week (max: {{max}}h)",
+    "reasonMeeting": "{{name}} has meeting \"{{meeting}}\" at this time"
+  },
+  "meeting": {
+    "title": "Recurring Meetings",
+    "name": "Name",
+    "dayOfWeek": "Day of Week",
+    "startTime": "Start Time",
+    "endTime": "End Time",
+    "time": "Time",
+    "participants": "Participants",
+    "selected": "selected",
+    "create": "New Meeting",
+    "edit": "Edit Meeting",
+    "delete": "Delete",
+    "deleteConfirm": "Delete this meeting?",
+    "noMeetings": "No recurring meetings configured"
   }
 }

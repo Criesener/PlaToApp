@@ -45,7 +45,8 @@
     "absences": "Abwesenheiten",
     "profile": "Profil",
     "settings": "Einstellungen",
-    "users": "Benutzer"
+    "users": "Benutzer",
+    "meetings": "Termine"
   },
   "dashboard": {
     "title": "Übersicht",
@@ -202,7 +203,20 @@
     "tabSchedule": "Wochenplan",
     "tabActivity": "Aktivitätsprotokoll",
     "activityLog": "Aktivitätsprotokoll",
-    "noActivities": "Noch keine Aktivitäten aufgezeichnet"
+    "noActivities": "Noch keine Aktivitäten aufgezeichnet",
+    "copyPlan": "Plan kopieren",
+    "copyTarget": "Zielwoche suchen...",
+    "planCopied": "Plan kopiert",
+    "export": "Exportieren",
+    "exportPdf": "Als PDF exportieren",
+    "exportExcel": "Als Excel exportieren",
+    "saveTemplate": "Als Vorlage speichern",
+    "applyTemplate": "Vorlage anwenden",
+    "templateName": "Vorlagenname",
+    "templateSaved": "Vorlage gespeichert",
+    "templateApplied": "Vorlage angewendet",
+    "noTemplates": "Keine Vorlagen für diesen Standort gespeichert",
+    "slots": "Schichten"
   },
   "activity": {
     "PLAN_CREATED": "Plan erstellt",
@@ -218,7 +232,10 @@
     "SUGGESTION_APPROVED": "{{employee}} genehmigt für {{date}} {{time}}",
     "SUGGESTION_REJECTED": "{{employee}} abgelehnt für {{date}} {{time}}",
     "SLOTS_REGENERATED": "Schichten neu generiert",
-    "PLAN_DELETED": "Plan gelöscht"
+    "PLAN_DELETED": "Plan gelöscht",
+    "TEMPLATE_SAVED": "Vorlage \"{{name}}\" gespeichert",
+    "TEMPLATE_APPLIED": "Vorlage \"{{name}}\" angewendet ({{count}} Schichten)",
+    "PLAN_COPIED": "Plan kopiert nach Woche {{weekStart}}"
   },
   "publicSchedule": {
     "title": "Öffentlicher Dienstplan",
@@ -280,6 +297,22 @@
     "reasonVacation": "{{name}} hat Urlaub {{from}} bis {{to}}",
     "reasonUnavailable": "{{name}} hat keine Verfügbarkeit für {{time}}",
     "reasonMaxDeployments": "{{name}} hat {{count}} Einsätze am {{date}} (max: {{max}})",
-    "reasonMaxHours": "{{name}} hat {{total}}h diese Woche (max: {{max}}h)"
+    "reasonMaxHours": "{{name}} hat {{total}}h diese Woche (max: {{max}}h)",
+    "reasonMeeting": "{{name}} hat Termin \"{{meeting}}\" zu dieser Zeit"
+  },
+  "meeting": {
+    "title": "Wiederkehrende Termine",
+    "name": "Name",
+    "dayOfWeek": "Wochentag",
+    "startTime": "Startzeit",
+    "endTime": "Endzeit",
+    "time": "Uhrzeit",
+    "participants": "Teilnehmer",
+    "selected": "ausgewählt",
+    "create": "Neuer Termin",
+    "edit": "Termin bearbeiten",
+    "delete": "Löschen",
+    "deleteConfirm": "Diesen Termin löschen?",
+    "noMeetings": "Keine wiederkehrenden Termine konfiguriert"
   }
 }

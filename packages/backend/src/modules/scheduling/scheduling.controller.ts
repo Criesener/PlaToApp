@@ -9,7 +9,9 @@ import {
   Query,
   UseGuards,
   Request,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
@@ -19,10 +21,18 @@ import { ConflictService } from './conflict.service';
 import { SuggestionService } from './suggestion.service';
 import { InternalScheduleService } from './internal-schedule.service';
 import { ActivityService } from './activity.service';
+import { ExportService } from './export.service';
+import { TemplateService } from './template.service';
+import { MeetingService } from './meeting.service';
 import { CreateWeekPlanDto } from './dto/create-week-plan.dto';
 import { UpdateWeekPlanDto } from './dto/update-week-plan.dto';
+import { CopyWeekPlanDto } from './dto/copy-week-plan.dto';
 import { AssignSlotDto } from './dto/assign-slot.dto';
 import { AcknowledgeConflictDto } from './dto/acknowledge-conflict.dto';
+import { CreateTemplateDto } from './dto/create-template.dto';
+import { ApplyTemplateDto } from './dto/apply-template.dto';
+import { CreateMeetingDto } from './dto/create-meeting.dto';
+import { UpdateMeetingDto } from './dto/update-meeting.dto';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 
 @Controller('scheduling')
@@ -36,6 +46,9 @@ export class SchedulingController {
     private suggestionService: SuggestionService,
     private internalScheduleService: InternalScheduleService,
     private activityService: ActivityService,
+    private exportService: ExportService,
+    private templateService: TemplateService,
+    private meetingService: MeetingService,
   ) {}
 
   // ─── Week Plans ──────────────────────────────────────────────
@@ -69,6 +82,11 @@ export class SchedulingController {
     return this.weekPlanService.remove(id);
   }
 
+  @Post('week-plans/copy')
+  copyPlan(@Body() dto: CopyWeekPlanDto, @Request() req: any) {
+    return this.weekPlanService.copyPlan(dto, req.user.id);
+  }
+
   @Post('week-plans/:id/regenerate')
   regenerate(@Param('id') id: string) {
     return this.weekPlanService.regenerateSlots(id);
@@ -79,6 +97,30 @@ export class SchedulingController {
   @Get('week-plans/:id/activities')
   getActivities(@Param('id') weekPlanId: string) {
     return this.activityService.getByWeekPlan(weekPlanId);
+  }
+
+  // ─── Export ─────────────────────────────────────────────────
+
+  @Get('week-plans/:id/export/pdf')
+  async exportPdf(@Param('id') weekPlanId: string, @Res() res: Response) {
+    const buffer = await this.exportService.generatePdf(weekPlanId);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename=week-plan-${weekPlanId}.pdf`,
+      'Content-Length': buffer.length,
+    });
+    res.end(buffer);
+  }
+
+  @Get('week-plans/:id/export/excel')
+  async exportExcel(@Param('id') weekPlanId: string, @Res() res: Response) {
+    const buffer = await this.exportService.generateExcel(weekPlanId);
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename=week-plan-${weekPlanId}.xlsx`,
+      'Content-Length': buffer.length,
+    });
+    res.end(buffer);
   }
 
   // ─── Slot Assignment ─────────────────────────────────────────
@@ -419,5 +461,58 @@ export class SchedulingController {
 
     await this.prisma.vacation.delete({ where: { id } });
     return { message: 'Vacation deleted' };
+  }
+
+  // ─── Plan Templates ────────────────────────────────────────────
+
+  @Get('templates')
+  listTemplates(@Query('locationId') locationId: string) {
+    return this.templateService.listByLocation(locationId);
+  }
+
+  @Post('templates')
+  createTemplate(@Body() dto: CreateTemplateDto, @Request() req: any) {
+    return this.templateService.createFromPlan(dto.weekPlanId, dto.name, req.user.id);
+  }
+
+  @Post('week-plans/:id/apply-template')
+  applyTemplate(
+    @Param('id') weekPlanId: string,
+    @Body() dto: ApplyTemplateDto,
+    @Request() req: any,
+  ) {
+    return this.templateService.applyToPlan(dto.templateId, weekPlanId, req.user.id);
+  }
+
+  @Delete('templates/:id')
+  deleteTemplate(@Param('id') templateId: string) {
+    return this.templateService.remove(templateId);
+  }
+
+  // ─── Recurring Meetings ────────────────────────────────────────
+
+  @Get('meetings')
+  listMeetings() {
+    return this.meetingService.findAll();
+  }
+
+  @Get('meetings/:id')
+  getMeeting(@Param('id') id: string) {
+    return this.meetingService.findOne(id);
+  }
+
+  @Post('meetings')
+  createMeeting(@Body() dto: CreateMeetingDto, @Request() req: any) {
+    return this.meetingService.create(dto, req.user.id);
+  }
+
+  @Patch('meetings/:id')
+  updateMeeting(@Param('id') id: string, @Body() dto: UpdateMeetingDto) {
+    return this.meetingService.update(id, dto);
+  }
+
+  @Delete('meetings/:id')
+  deleteMeeting(@Param('id') id: string) {
+    return this.meetingService.remove(id);
   }
 }

@@ -8,7 +8,7 @@ export interface ConflictInfo {
   endTime: string;
   employeeId: string;
   employeeName: string;
-  reason: 'ABSENCE' | 'VACATION' | 'UNAVAILABLE' | 'MAX_HOURS' | 'MAX_DEPLOYMENTS';
+  reason: 'ABSENCE' | 'VACATION' | 'UNAVAILABLE' | 'MAX_HOURS' | 'MAX_DEPLOYMENTS' | 'MEETING';
   detail: string;
   /** Structured data for frontend i18n */
   absenceTypeName?: string;
@@ -20,6 +20,7 @@ export interface ConflictInfo {
   max?: number;
   totalHours?: number;
   maxHours?: number;
+  meetingName?: string;
 }
 
 @Injectable()
@@ -53,6 +54,28 @@ export class ConflictService {
     });
 
     if (!plan) throw new NotFoundException('Week plan not found');
+
+    // Load active recurring meetings with participants
+    const activeMeetings = await this.prisma.recurringMeeting.findMany({
+      where: { isActive: true },
+      include: {
+        participants: { select: { employeeId: true } },
+      },
+    });
+
+    // Build employee → meetings lookup
+    const meetingsByEmployee = new Map<string, Array<{ name: string; dayOfWeek: number; startTime: string; endTime: string }>>();
+    for (const meeting of activeMeetings) {
+      for (const p of meeting.participants) {
+        if (!meetingsByEmployee.has(p.employeeId)) meetingsByEmployee.set(p.employeeId, []);
+        meetingsByEmployee.get(p.employeeId)!.push({
+          name: meeting.name,
+          dayOfWeek: meeting.dayOfWeek,
+          startTime: meeting.startTime,
+          endTime: meeting.endTime,
+        });
+      }
+    }
 
     const conflicts: ConflictInfo[] = [];
     const weekEnd = new Date(plan.weekStartDate);
@@ -200,6 +223,28 @@ export class ConflictService {
             detail: `${empName} has ${totalH}h assigned this week (max: ${maxH}h)`,
             totalHours: totalH,
             maxHours: maxH,
+          });
+        }
+      }
+
+      // 6. Check recurring meetings
+      const empMeetings = meetingsByEmployee.get(emp.id) || [];
+      for (const meeting of empMeetings) {
+        if (
+          meeting.dayOfWeek === slotDow &&
+          slot.startTime < meeting.endTime &&
+          slot.endTime > meeting.startTime
+        ) {
+          conflicts.push({
+            slotId: slot.id,
+            date: slotDate,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+            employeeId: emp.id,
+            employeeName: empName,
+            reason: 'MEETING',
+            detail: `${empName} has meeting "${meeting.name}" ${meeting.startTime}-${meeting.endTime}`,
+            meetingName: meeting.name,
           });
         }
       }

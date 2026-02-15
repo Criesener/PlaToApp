@@ -6,7 +6,7 @@ import { schedulingApi, type WeekPlanSlot, type ConflictInfo, type WeekPlanActiv
 import { locationsApi } from '../services/locations';
 import { absencesApi, type Absence, type Vacation } from '../services/absences';
 import api from '../services/api';
-import { CalendarDays, Plus, Wand2, AlertTriangle, Send, Lock, Trash2, CalendarCheck } from 'lucide-react';
+import { CalendarDays, Plus, Wand2, AlertTriangle, Send, Lock, Trash2, CalendarCheck, Copy, Download, FileText, FileSpreadsheet, BookTemplate, Layers } from 'lucide-react';
 
 const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
@@ -24,6 +24,8 @@ function translateConflictDetail(c: ConflictInfo, t: (key: string, opts?: Record
       return t('conflict.reasonMaxDeployments', { name: c.employeeName, count: c.count, max: c.max, date: c.date });
     case 'MAX_HOURS':
       return t('conflict.reasonMaxHours', { name: c.employeeName, total: c.totalHours, max: c.maxHours });
+    case 'MEETING':
+      return t('conflict.reasonMeeting', { name: c.employeeName, meeting: c.meetingName });
     default:
       return c.detail;
   }
@@ -126,6 +128,12 @@ export function SchedulingPage() {
   const [dragSourceSlot, setDragSourceSlot] = useState<{ slotId: string; employeeId: string } | null>(null);
   const [hoveredEmployeeId, setHoveredEmployeeId] = useState<string | null>(null);
   const [hoveredSlot, setHoveredSlot] = useState<{ date: string; startTime: string; endTime: string } | null>(null);
+  const [showCopyPicker, setShowCopyPicker] = useState(false);
+  const [copyWeekFilter, setCopyWeekFilter] = useState('');
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showTemplateSave, setShowTemplateSave] = useState(false);
+  const [templateName, setTemplateName] = useState('');
+  const [showTemplateApply, setShowTemplateApply] = useState(false);
 
   // Fetch locations (backend scopes by user role)
   const { data: allLocations } = useQuery({
@@ -321,6 +329,47 @@ export function SchedulingPage() {
       schedulingApi.acknowledgeConflict(slotId, acknowledge),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['week-plan', selectedPlanId] });
+    },
+  });
+
+  const copyPlanMutation = useMutation({
+    mutationFn: (targetWeekStartDate: string) =>
+      schedulingApi.copyWeekPlan(selectedPlanId, targetWeekStartDate),
+    onSuccess: (newPlan) => {
+      queryClient.invalidateQueries({ queryKey: ['week-plans', selectedLocationId] });
+      setSelectedPlanId(newPlan.id);
+      setShowCopyPicker(false);
+    },
+  });
+
+  // Fetch templates for location
+  const { data: templates } = useQuery({
+    queryKey: ['templates', selectedLocationId],
+    queryFn: () => schedulingApi.listTemplates(selectedLocationId),
+    enabled: !!selectedLocationId,
+  });
+
+  const saveTemplateMutation = useMutation({
+    mutationFn: (name: string) => schedulingApi.createTemplate(selectedPlanId, name),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['templates', selectedLocationId] });
+      setShowTemplateSave(false);
+      setTemplateName('');
+    },
+  });
+
+  const applyTemplateMutation = useMutation({
+    mutationFn: (templateId: string) => schedulingApi.applyTemplate(selectedPlanId, templateId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['week-plan', selectedPlanId] });
+      setShowTemplateApply(false);
+    },
+  });
+
+  const deleteTemplateMutation = useMutation({
+    mutationFn: (templateId: string) => schedulingApi.deleteTemplate(templateId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['templates', selectedLocationId] });
     },
   });
 
@@ -637,6 +686,164 @@ export function SchedulingPage() {
                   {plan.isReleased ? <Lock className="w-3.5 h-3.5" /> : <Send className="w-3.5 h-3.5" />}
                   {plan.isReleased ? t('schedule.unrelease') : t('schedule.release')}
                 </button>
+                {/* Copy Plan */}
+                <div className="relative">
+                  <button
+                    onClick={() => { setShowCopyPicker(!showCopyPicker); setCopyWeekFilter(''); }}
+                    disabled={copyPlanMutation.isPending}
+                    className="flex items-center gap-1.5 bg-cyan-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-cyan-700 disabled:opacity-50 shadow-sm"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    {copyPlanMutation.isPending ? '...' : t('schedule.copyPlan')}
+                  </button>
+                  {showCopyPicker && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowCopyPicker(false)} />
+                      <div className="absolute right-0 top-full mt-1 w-80 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-2">
+                        <input
+                          type="text"
+                          autoFocus
+                          placeholder={t('schedule.copyTarget')}
+                          value={copyWeekFilter}
+                          onChange={(e) => setCopyWeekFilter(e.target.value)}
+                          className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none mb-2"
+                        />
+                        <div className="max-h-64 overflow-y-auto space-y-0.5">
+                          {generateWeeks()
+                            .filter((w) => !copyWeekFilter || w.label.toLowerCase().includes(copyWeekFilter.toLowerCase()))
+                            .map((w) => {
+                              const exists = weekPlans?.some((wp) => wp.weekStartDate.slice(0, 10) === w.monday);
+                              return (
+                                <button
+                                  key={w.monday}
+                                  disabled={exists}
+                                  onClick={() => copyPlanMutation.mutate(w.monday)}
+                                  className={`w-full text-left px-3 py-1.5 rounded text-sm transition-colors ${
+                                    exists
+                                      ? 'text-gray-400 bg-gray-50 cursor-not-allowed'
+                                      : 'text-gray-700 hover:bg-cyan-50 hover:text-cyan-700'
+                                  }`}
+                                >
+                                  {w.label}
+                                  {exists && <span className="ml-1 text-xs text-gray-400">({t('schedule.exists')})</span>}
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Save as Template */}
+                <div className="relative">
+                  <button
+                    onClick={() => { setShowTemplateSave(!showTemplateSave); setTemplateName(''); }}
+                    className="flex items-center gap-1.5 bg-purple-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-purple-700 shadow-sm"
+                  >
+                    <BookTemplate className="w-3.5 h-3.5" />
+                    {t('schedule.saveTemplate')}
+                  </button>
+                  {showTemplateSave && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowTemplateSave(false)} />
+                      <div className="absolute right-0 top-full mt-1 w-64 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-3">
+                        <label className="block text-sm font-medium text-gray-700 mb-1">{t('schedule.templateName')}</label>
+                        <input
+                          type="text"
+                          autoFocus
+                          value={templateName}
+                          onChange={(e) => setTemplateName(e.target.value)}
+                          placeholder={t('schedule.templateName')}
+                          className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-purple-500 focus:outline-none mb-2"
+                        />
+                        <button
+                          onClick={() => templateName.trim() && saveTemplateMutation.mutate(templateName.trim())}
+                          disabled={!templateName.trim() || saveTemplateMutation.isPending}
+                          className="w-full bg-purple-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-purple-700 disabled:opacity-50"
+                        >
+                          {saveTemplateMutation.isPending ? '...' : t('common.save')}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Apply Template */}
+                <div className="relative">
+                  <button
+                    onClick={() => setShowTemplateApply(!showTemplateApply)}
+                    className="flex items-center gap-1.5 bg-violet-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-violet-700 shadow-sm"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    {t('schedule.applyTemplate')}
+                  </button>
+                  {showTemplateApply && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowTemplateApply(false)} />
+                      <div className="absolute right-0 top-full mt-1 w-72 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-2">
+                        {templates && templates.length > 0 ? (
+                          <div className="max-h-64 overflow-y-auto space-y-1">
+                            {templates.map((tmpl) => (
+                              <div key={tmpl.id} className="flex items-center justify-between px-3 py-2 rounded hover:bg-violet-50 group">
+                                <button
+                                  onClick={() => applyTemplateMutation.mutate(tmpl.id)}
+                                  disabled={applyTemplateMutation.isPending}
+                                  className="text-left flex-1 text-sm text-gray-700"
+                                >
+                                  <div className="font-medium">{tmpl.name}</div>
+                                  <div className="text-xs text-gray-400">{tmpl._count.slots} {t('schedule.slots')}</div>
+                                </button>
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); deleteTemplateMutation.mutate(tmpl.id); }}
+                                  className="text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 ml-2"
+                                  title={t('common.delete')}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="px-3 py-4 text-sm text-gray-400 text-center">{t('schedule.noTemplates')}</div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Export dropdown */}
+                <div className="relative">
+                  <button
+                    onClick={() => setShowExportMenu(!showExportMenu)}
+                    className="flex items-center gap-1.5 bg-gray-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-gray-700 shadow-sm"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {t('schedule.export')}
+                  </button>
+                  {showExportMenu && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
+                      <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-xl z-50 py-1">
+                        <button
+                          onClick={() => { schedulingApi.exportPdf(plan.id); setShowExportMenu(false); }}
+                          className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                        >
+                          <FileText className="w-4 h-4 text-red-500" />
+                          {t('schedule.exportPdf')}
+                        </button>
+                        <button
+                          onClick={() => { schedulingApi.exportExcel(plan.id); setShowExportMenu(false); }}
+                          className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                        >
+                          <FileSpreadsheet className="w-4 h-4 text-green-500" />
+                          {t('schedule.exportExcel')}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+
                 <button
                   onClick={() => {
                     if (confirm(t('schedule.deleteConfirm'))) deletePlanMutation.mutate(plan.id);

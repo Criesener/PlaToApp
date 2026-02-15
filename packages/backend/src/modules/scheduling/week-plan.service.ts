@@ -4,6 +4,7 @@ import { SlotGeneratorService } from './slot-generator.service';
 import { ActivityService } from './activity.service';
 import { CreateWeekPlanDto } from './dto/create-week-plan.dto';
 import { UpdateWeekPlanDto } from './dto/update-week-plan.dto';
+import { CopyWeekPlanDto } from './dto/copy-week-plan.dto';
 import { SlotStatus } from '@prisma/client';
 
 const SLOT_INCLUDE = {
@@ -251,6 +252,95 @@ export class WeekPlanService {
     });
     if (!slot) throw new NotFoundException('Slot not found');
     return slot;
+  }
+
+  /**
+   * Copy a week plan to a new target week, preserving employee assignments.
+   * Matches source assignments to target slots via dayOfWeek-startTime-endTime-slotIndex.
+   */
+  async copyPlan(dto: CopyWeekPlanDto, userId: string) {
+    const source = await this.findOne(dto.sourceWeekPlanId);
+
+    const targetStart = new Date(dto.targetWeekStartDate);
+
+    // Check for duplicate
+    const existing = await this.prisma.weekPlan.findUnique({
+      where: {
+        locationId_weekStartDate: {
+          locationId: source.locationId,
+          weekStartDate: targetStart,
+        },
+      },
+    });
+    if (existing) {
+      throw new ConflictException(
+        'A week plan already exists for this location and week',
+      );
+    }
+
+    // Create the new plan
+    const newPlan = await this.prisma.weekPlan.create({
+      data: {
+        locationId: source.locationId,
+        weekStartDate: targetStart,
+      },
+    });
+
+    // Generate fresh slots for the target week
+    await this.slotGenerator.generateSlots(
+      newPlan.id,
+      source.locationId,
+      targetStart,
+    );
+
+    // Build assignment map from source: "dayOfWeek-startTime-endTime-index" → employeeId
+    const sourceAssignments = new Map<string, string>();
+    const sourceCounters = new Map<string, number>();
+    const sourceSlots = [...source.slots].sort(
+      (a, b) =>
+        new Date(a.date).getTime() - new Date(b.date).getTime() ||
+        a.startTime.localeCompare(b.startTime),
+    );
+    for (const slot of sourceSlots) {
+      if (!slot.assignedEmployeeId) continue;
+      const dayOfWeek = new Date(slot.date).getDay();
+      const baseKey = `${dayOfWeek}-${slot.startTime}-${slot.endTime}`;
+      const idx = sourceCounters.get(baseKey) ?? 0;
+      sourceCounters.set(baseKey, idx + 1);
+      sourceAssignments.set(`${baseKey}-${idx}`, slot.assignedEmployeeId);
+    }
+
+    // Match and apply assignments to target slots
+    const targetSlots = await this.prisma.scheduleSlot.findMany({
+      where: { weekPlanId: newPlan.id },
+      orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+    });
+
+    const targetCounters = new Map<string, number>();
+    for (const slot of targetSlots) {
+      const dayOfWeek = new Date(slot.date).getDay();
+      const baseKey = `${dayOfWeek}-${slot.startTime}-${slot.endTime}`;
+      const idx = targetCounters.get(baseKey) ?? 0;
+      targetCounters.set(baseKey, idx + 1);
+      const employeeId = sourceAssignments.get(`${baseKey}-${idx}`);
+      if (employeeId) {
+        await this.prisma.scheduleSlot.update({
+          where: { id: slot.id },
+          data: {
+            assignedEmployeeId: employeeId,
+            status: 'ASSIGNED',
+          },
+        });
+      }
+    }
+
+    // Log activity
+    await this.activityService.log(newPlan.id, 'PLAN_COPIED', userId, {
+      sourceWeek: source.weekStartDate.toISOString().slice(0, 10),
+      targetWeek: targetStart.toISOString().slice(0, 10),
+    });
+
+    return this.findOne(newPlan.id);
   }
 
   /**

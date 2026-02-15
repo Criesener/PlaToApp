@@ -29,6 +29,8 @@ model User {
   modifiedPlans    WeekPlan[]             @relation("ModifiedBy")
   auditLogs        AuditLog[]
   activityEntries  WeekPlanActivity[]     @relation("ActivityUser")
+  planTemplates    PlanTemplate[]         @relation("TemplateCreatedBy")
+  recurringMeetings RecurringMeeting[]    @relation("MeetingCreatedBy")
 
   @@map("users")
 }
@@ -105,6 +107,7 @@ model Location {
   exceptions          LocationException[]
   weekPlans           WeekPlan[]
   absenceTypes        AbsenceType[]
+  planTemplates       PlanTemplate[]
 
   @@map("locations")
 }
@@ -142,6 +145,8 @@ model Employee {
   vacations           Vacation[]
   assignedSlots       ScheduleSlot[]               @relation("AssignedEmployee")
   suggestions         ScheduleSuggestion[]
+  templateSlots       PlanTemplateSlot[]
+  meetingParticipations RecurringMeetingParticipant[]
 
   @@map("employees")
 }
@@ -341,6 +346,69 @@ model WeekPlanActivity {
 
   @@index([weekPlanId, createdAt])
   @@map("week_plan_activities")
+}
+
+// ─── PLAN TEMPLATES ─────────────────────────────────────────────
+
+model PlanTemplate {
+  id          String   @id @default(uuid())
+  locationId  String   @map("location_id")
+  name        String
+  createdById String   @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  location  Location           @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  createdBy User               @relation("TemplateCreatedBy", fields: [createdById], references: [id])
+  slots     PlanTemplateSlot[]
+
+  @@map("plan_templates")
+}
+
+model PlanTemplateSlot {
+  id         String  @id @default(uuid())
+  templateId String  @map("template_id")
+  dayOfWeek  Int     @map("day_of_week") // 0=Sun, 1=Mon, ...
+  startTime  String  @map("start_time")
+  endTime    String  @map("end_time")
+  slotIndex  Int     @default(0) @map("slot_index") // for requiredPersonnel > 1
+  employeeId String? @map("employee_id")
+
+  template PlanTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  employee Employee?    @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  @@map("plan_template_slots")
+}
+
+// ─── RECURRING MEETINGS ─────────────────────────────────────────
+
+model RecurringMeeting {
+  id          String   @id @default(uuid())
+  name        String
+  dayOfWeek   Int      @map("day_of_week") // 0=Sun, 1=Mon, ...
+  startTime   String   @map("start_time") // "HH:mm"
+  endTime     String   @map("end_time") // "HH:mm"
+  isActive    Boolean  @default(true) @map("is_active")
+  createdById String   @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  createdBy    User                        @relation("MeetingCreatedBy", fields: [createdById], references: [id])
+  participants RecurringMeetingParticipant[]
+
+  @@map("recurring_meetings")
+}
+
+model RecurringMeetingParticipant {
+  id         String @id @default(uuid())
+  meetingId  String @map("meeting_id")
+  employeeId String @map("employee_id")
+
+  meeting  RecurringMeeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  employee Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([meetingId, employeeId])
+  @@map("recurring_meeting_participants")
 }
 
 // ─── AUDIT LOG ──────────────────────────────────────────────────
