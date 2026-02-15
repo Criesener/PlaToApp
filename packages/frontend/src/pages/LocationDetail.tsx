@@ -6,13 +6,13 @@ import { locationsApi, type OperatingInterval, type LocationException } from '..
 import { usersApi } from '../services/users';
 
 const DAY_KEYS = [
+  'employee.sunday',
   'employee.monday',
   'employee.tuesday',
   'employee.wednesday',
   'employee.thursday',
   'employee.friday',
   'employee.saturday',
-  'employee.sunday',
 ];
 
 type Tab = 'settings' | 'schedule' | 'roles';
@@ -218,7 +218,7 @@ function ScheduleTab({ locationId, location }: { locationId: string; location: a
   // --- Operating Intervals ---
   const [showIntervalForm, setShowIntervalForm] = useState(false);
   const [intervalForm, setIntervalForm] = useState({
-    dayOfWeek: '0',
+    dayOfWeek: '1',
     startTime: '09:00',
     endTime: '17:00',
     requiredPersonnel: '1',
@@ -231,7 +231,7 @@ function ScheduleTab({ locationId, location }: { locationId: string; location: a
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['location', locationId] });
       setShowIntervalForm(false);
-      setIntervalForm({ dayOfWeek: '0', startTime: '09:00', endTime: '17:00', requiredPersonnel: '1', isCritical: false });
+      setIntervalForm({ dayOfWeek: '1', startTime: '09:00', endTime: '17:00', requiredPersonnel: '1', isCritical: false });
     },
   });
 

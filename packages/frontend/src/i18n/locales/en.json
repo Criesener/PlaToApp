@@ -157,6 +157,8 @@
     "weekPlan": "Week Plan",
     "newWeek": "New Week Start",
     "createPlan": "Create Plan",
+    "searchWeek": "Search week...",
+    "exists": "exists",
     "released": "Released",
     "release": "Release",
     "unrelease": "Revoke Release",

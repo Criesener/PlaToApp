@@ -157,6 +157,8 @@
     "weekPlan": "Wochenplan",
     "newWeek": "Neuer Wochenstart",
     "createPlan": "Plan erstellen",
+    "searchWeek": "Woche suchen...",
+    "exists": "vorhanden",
     "released": "Freigegeben",
     "release": "Freigeben",
     "unrelease": "Freigabe zurücknehmen",

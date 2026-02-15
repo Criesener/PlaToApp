@@ -38,58 +38,60 @@ export function Layout() {
   return (
     <div className="min-h-screen bg-gray-50">
       <nav className="bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 shadow-lg">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-2">
-                <BookOpen className="w-7 h-7 text-white" />
-                <span className="text-xl font-bold text-white tracking-tight">{t('common.appName')}</span>
-              </div>
-              <div className="hidden md:flex items-center ml-8 gap-1">
-                <NavLink to="/" className={navLinkClass} end>
-                  <LayoutDashboard className="w-4 h-4" />
-                  {t('nav.dashboard')}
-                </NavLink>
-                {user?.isSuperAdmin && (
-                  <>
-                    <NavLink to="/businesses" className={navLinkClass}>
-                      <Building2 className="w-4 h-4" />
-                      {t('nav.businesses')}
-                    </NavLink>
-                    <NavLink to="/users" className={navLinkClass}>
-                      <Users className="w-4 h-4" />
-                      {t('nav.users')}
-                    </NavLink>
-                  </>
-                )}
-                {isAdmin && (
-                  <>
-                    <NavLink to="/locations" className={navLinkClass}>
-                      <MapPin className="w-4 h-4" />
-                      {t('nav.locations')}
-                    </NavLink>
-                    <NavLink to="/employees" className={navLinkClass}>
-                      <Users className="w-4 h-4" />
-                      {t('nav.employees')}
-                    </NavLink>
-                    <NavLink to="/scheduling" className={navLinkClass}>
-                      <CalendarDays className="w-4 h-4" />
-                      {t('nav.scheduling')}
-                    </NavLink>
-                  </>
-                )}
-                <NavLink to="/my-schedule" className={navLinkClass}>
-                  <CalendarCheck className="w-4 h-4" />
-                  {t('nav.mySchedule')}
-                </NavLink>
-                <NavLink to="/my-absences" className={navLinkClass}>
-                  <CalendarOff className="w-4 h-4" />
-                  {t('nav.absences')}
-                </NavLink>
-              </div>
+        <div className="px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center h-16">
+            {/* Left: Logo */}
+            <div className="flex items-center gap-2 shrink-0">
+              <BookOpen className="w-7 h-7 text-white" />
+              <span className="text-xl font-bold text-white tracking-tight">{t('common.appName')}</span>
             </div>
 
-            <div className="flex items-center gap-4 ml-6">
+            {/* Center: Navigation */}
+            <div className="hidden md:flex items-center justify-center gap-1 flex-1 min-w-0">
+              <NavLink to="/" className={navLinkClass} end>
+                <LayoutDashboard className="w-4 h-4" />
+                {t('nav.dashboard')}
+              </NavLink>
+              {user?.isSuperAdmin && (
+                <>
+                  <NavLink to="/businesses" className={navLinkClass}>
+                    <Building2 className="w-4 h-4" />
+                    {t('nav.businesses')}
+                  </NavLink>
+                  <NavLink to="/users" className={navLinkClass}>
+                    <Users className="w-4 h-4" />
+                    {t('nav.users')}
+                  </NavLink>
+                </>
+              )}
+              {isAdmin && (
+                <>
+                  <NavLink to="/locations" className={navLinkClass}>
+                    <MapPin className="w-4 h-4" />
+                    {t('nav.locations')}
+                  </NavLink>
+                  <NavLink to="/employees" className={navLinkClass}>
+                    <Users className="w-4 h-4" />
+                    {t('nav.employees')}
+                  </NavLink>
+                  <NavLink to="/scheduling" className={navLinkClass}>
+                    <CalendarDays className="w-4 h-4" />
+                    {t('nav.scheduling')}
+                  </NavLink>
+                </>
+              )}
+              <NavLink to="/my-schedule" className={navLinkClass}>
+                <CalendarCheck className="w-4 h-4" />
+                {t('nav.mySchedule')}
+              </NavLink>
+              <NavLink to="/my-absences" className={navLinkClass}>
+                <CalendarOff className="w-4 h-4" />
+                {t('nav.absences')}
+              </NavLink>
+            </div>
+
+            {/* Right: Language, User, Logout */}
+            <div className="flex items-center gap-4 shrink-0 ml-auto">
               <LanguageSwitcher />
               <NavLink
                 to="/profile"

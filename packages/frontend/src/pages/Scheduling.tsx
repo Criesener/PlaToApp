@@ -110,6 +110,8 @@ export function SchedulingPage() {
     }, { replace: true });
   };
   const [newWeekDate, setNewWeekDate] = useState('');
+  const [showWeekPicker, setShowWeekPicker] = useState(false);
+  const [weekFilter, setWeekFilter] = useState('');
 
   // Restore last selected location from localStorage on mount
   useEffect(() => {
@@ -390,6 +392,43 @@ export function SchedulingPage() {
     return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   };
 
+  // Generate weeks for the next 12 months (ISO weeks, starting Monday)
+  const generateWeeks = useCallback(() => {
+    const weeks: Array<{ weekNum: number; year: number; monday: string; sunday: string; label: string }> = [];
+    // Start from the Monday of the current week
+    const now = new Date();
+    const dayOfWeek = now.getDay();
+    const monday = new Date(now);
+    monday.setDate(now.getDate() - ((dayOfWeek + 6) % 7)); // go back to Monday
+    monday.setHours(0, 0, 0, 0);
+
+    for (let i = 0; i < 52; i++) {
+      const weekMonday = new Date(monday);
+      weekMonday.setDate(monday.getDate() + i * 7);
+      const weekSunday = new Date(weekMonday);
+      weekSunday.setDate(weekMonday.getDate() + 6);
+
+      // ISO week number
+      const jan4 = new Date(weekMonday.getFullYear(), 0, 4);
+      const startOfISOYear = new Date(jan4);
+      startOfISOYear.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7));
+      const weekNum = Math.ceil(((weekMonday.getTime() - startOfISOYear.getTime()) / 86400000 + 1) / 7);
+
+      const fmt = (d: Date) => `${d.getDate().toString().padStart(2, '0')}.${(d.getMonth() + 1).toString().padStart(2, '0')}.`;
+      const mondayStr = weekMonday.toISOString().slice(0, 10);
+      const year = weekMonday.getMonth() === 11 && weekNum === 1 ? weekMonday.getFullYear() + 1 : weekMonday.getFullYear();
+
+      weeks.push({
+        weekNum,
+        year,
+        monday: mondayStr,
+        sunday: weekSunday.toISOString().slice(0, 10),
+        label: `KW ${weekNum} — ${fmt(weekMonday)} - ${fmt(weekSunday)}${weekSunday.getFullYear()}`,
+      });
+    }
+    return weeks;
+  }, []);
+
   // Compute which employees are available for the hovered slot
   const availableForSlot = (() => {
     if (!hoveredSlot || !locationEmployees) return null;
@@ -485,28 +524,58 @@ export function SchedulingPage() {
         )}
 
         {selectedLocationId && (
-          <div className="flex gap-2 items-end">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">{t('schedule.newWeek')}</label>
-              <input
-                type="date"
-                value={newWeekDate}
-                onChange={(e) => setNewWeekDate(e.target.value)}
-                className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-              />
-            </div>
+          <div className="relative ml-auto">
             <button
-              onClick={() => {
-                if (newWeekDate && selectedLocationId) {
-                  createPlanMutation.mutate({ locationId: selectedLocationId, weekStartDate: newWeekDate });
-                }
-              }}
-              disabled={!newWeekDate || createPlanMutation.isPending}
+              onClick={() => { setShowWeekPicker(!showWeekPicker); setWeekFilter(''); }}
+              disabled={createPlanMutation.isPending}
               className="flex items-center gap-1.5 bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50 shadow-sm"
             >
               <Plus className="w-4 h-4" />
               {t('schedule.createPlan')}
             </button>
+            {showWeekPicker && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowWeekPicker(false)} />
+                <div className="absolute right-0 top-full mt-1 w-80 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-2">
+                  <input
+                    type="text"
+                    autoFocus
+                    placeholder={t('schedule.searchWeek')}
+                    value={weekFilter}
+                    onChange={(e) => setWeekFilter(e.target.value)}
+                    className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none mb-2"
+                  />
+                  <div className="max-h-64 overflow-y-auto space-y-0.5">
+                    {generateWeeks()
+                      .filter((w) => !weekFilter || w.label.toLowerCase().includes(weekFilter.toLowerCase()))
+                      .map((w) => {
+                        const exists = weekPlans?.some((wp) => wp.weekStartDate.slice(0, 10) === w.monday);
+                        return (
+                          <button
+                            key={w.monday}
+                            disabled={exists}
+                            onClick={() => {
+                              setNewWeekDate(w.monday);
+                              createPlanMutation.mutate(
+                                { locationId: selectedLocationId, weekStartDate: w.monday },
+                                { onSuccess: () => setShowWeekPicker(false) },
+                              );
+                            }}
+                            className={`w-full text-left px-3 py-1.5 rounded text-sm transition-colors ${
+                              exists
+                                ? 'text-gray-400 bg-gray-50 cursor-not-allowed'
+                                : 'text-gray-700 hover:bg-blue-50 hover:text-blue-700'
+                            }`}
+                          >
+                            {w.label}
+                            {exists && <span className="ml-1 text-xs text-gray-400">({t('schedule.exists')})</span>}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -707,7 +776,9 @@ export function SchedulingPage() {
                           className={`border rounded-md p-2 text-xs transition-all duration-150 ${
                             slot.needsSubstitute
                               ? 'bg-orange-50 border-orange-300 text-orange-800'
-                              : STATUS_COLORS[slot.status]
+                              : slot.status === 'CONFLICT' && slot.conflictAcknowledged
+                                ? 'bg-yellow-50 border-yellow-300 text-yellow-800'
+                                : STATUS_COLORS[slot.status]
                           } ${
                             !slot.assignedEmployeeId ? 'border-dashed' : 'cursor-grab'
                           } ${
@@ -785,16 +856,13 @@ export function SchedulingPage() {
                           )}
 
                           {/* Conflict indicator */}
-                          {conflictMap[slot.id] && (
-                            <div className={`relative mt-1 group ${slot.conflictAcknowledged ? 'opacity-50' : ''}`}>
+                          {(slot.status === 'CONFLICT' || conflictMap[slot.id]) && (
+                            <div className="relative mt-1 group">
                               <div className="flex items-center gap-1">
-                                <span className={`text-[10px] font-medium cursor-help ${slot.conflictAcknowledged ? 'text-gray-400 line-through' : 'text-red-600'}`}>
-                                  {slot.conflictAcknowledged ? t('schedule.conflictAcknowledged') : t('schedule.conflict')}
-                                </span>
                                 {!slot.conflictAcknowledged ? (
                                   <button
                                     onClick={() => acknowledgeConflictMutation.mutate({ slotId: slot.id, acknowledge: true })}
-                                    className="text-[9px] px-1 py-0.5 rounded bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-800"
+                                    className="text-[9px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 hover:bg-red-200 hover:text-red-800 font-medium"
                                     title={t('schedule.acknowledgeConflict')}
                                   >
                                     {t('schedule.acknowledgeConflict')}
@@ -802,21 +870,23 @@ export function SchedulingPage() {
                                 ) : (
                                   <button
                                     onClick={() => acknowledgeConflictMutation.mutate({ slotId: slot.id, acknowledge: false })}
-                                    className="text-[9px] px-1 py-0.5 rounded bg-red-50 text-red-500 hover:bg-red-100 hover:text-red-700"
+                                    className="text-[9px] px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 hover:bg-yellow-200 hover:text-yellow-800 font-medium"
                                     title={t('schedule.unacknowledgeConflict')}
                                   >
                                     {t('schedule.unacknowledgeConflict')}
                                   </button>
                                 )}
                               </div>
-                              <div className="absolute left-0 bottom-full mb-1 w-56 bg-red-50 border border-red-300 rounded-md shadow-lg p-2 z-50 hidden group-hover:block text-[11px] text-red-800">
-                                {conflictMap[slot.id].map((c, i) => (
-                                  <div key={i} className="mb-1 last:mb-0">
-                                    {translateConflictDetail(c, t)}
-                                    {c.absenceNote && <div className="italic text-red-600">({c.absenceNote})</div>}
-                                  </div>
-                                ))}
-                              </div>
+                              {conflictMap[slot.id] && (
+                                <div className="absolute left-0 bottom-full mb-1 w-56 bg-red-50 border border-red-300 rounded-md shadow-lg p-2 z-50 hidden group-hover:block text-[11px] text-red-800">
+                                  {conflictMap[slot.id].map((c, i) => (
+                                    <div key={i} className="mb-1 last:mb-0">
+                                      {translateConflictDetail(c, t)}
+                                      {c.absenceNote && <div className="italic text-red-600">({c.absenceNote})</div>}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                           )}
 
