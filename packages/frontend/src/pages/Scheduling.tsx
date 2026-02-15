@@ -635,63 +635,69 @@ export function SchedulingPage() {
           {/* Main Schedule Grid */}
           <div className="flex-1">
             {/* Toolbar */}
-            <div className="bg-white rounded-lg shadow p-4 mb-4 flex flex-wrap gap-2 items-center justify-between">
-              <div className="flex gap-2 items-center">
-                <span className="text-sm font-medium text-gray-700">
-                  {plan.location.name} — {formatDate(plan.weekStartDate)}
-                </span>
-                <span className={`text-xs font-medium px-2 py-0.5 rounded ${
-                  planHours.assigned === planHours.total
-                    ? 'bg-green-100 text-green-800'
-                    : 'bg-amber-100 text-amber-800'
-                }`}>
-                  {parseFloat(planHours.assigned.toFixed(1))}/{parseFloat(planHours.total.toFixed(1))}h
-                </span>
-                {plan.isReleased && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
-                    {t('schedule.released')}
+            <div className="bg-white rounded-lg shadow p-3 mb-4 space-y-2">
+              {/* Row 1: Info + primary actions */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex gap-2 items-center min-w-0">
+                  <span className="text-sm font-medium text-gray-700 truncate">
+                    {plan.location.name} — {formatDate(plan.weekStartDate)}
                   </span>
-                )}
+                  <span className={`text-xs font-medium px-2 py-0.5 rounded whitespace-nowrap ${
+                    planHours.assigned === planHours.total
+                      ? 'bg-green-100 text-green-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    {parseFloat(planHours.assigned.toFixed(1))}/{parseFloat(planHours.total.toFixed(1))}h
+                  </span>
+                  {plan.isReleased && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800 whitespace-nowrap">
+                      {t('schedule.released')}
+                    </span>
+                  )}
+                </div>
+                <div className="flex gap-1.5 items-center">
+                  <button
+                    onClick={() => autoAssignMutation.mutate(plan.id)}
+                    disabled={autoAssignMutation.isPending}
+                    className="flex items-center gap-1 bg-indigo-600 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-indigo-700 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Wand2 className="w-3.5 h-3.5" />
+                    {autoAssignMutation.isPending ? '...' : t('schedule.autoAssign')}
+                  </button>
+                  <button
+                    onClick={() => conflictMutation.mutate(plan.id)}
+                    disabled={conflictMutation.isPending}
+                    className="flex items-center gap-1 bg-orange-500 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-orange-600 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    {t('schedule.checkConflicts')}
+                  </button>
+                  <button
+                    onClick={() =>
+                      updatePlanMutation.mutate({
+                        id: plan.id,
+                        data: { isReleased: !plan.isReleased },
+                      })
+                    }
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap ${
+                      plan.isReleased
+                        ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                        : 'bg-green-600 text-white hover:bg-green-700'
+                    }`}
+                  >
+                    {plan.isReleased ? <Lock className="w-3.5 h-3.5" /> : <Send className="w-3.5 h-3.5" />}
+                    {plan.isReleased ? t('schedule.unrelease') : t('schedule.release')}
+                  </button>
+                </div>
               </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => autoAssignMutation.mutate(plan.id)}
-                  disabled={autoAssignMutation.isPending}
-                  className="flex items-center gap-1.5 bg-indigo-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 shadow-sm"
-                >
-                  <Wand2 className="w-3.5 h-3.5" />
-                  {autoAssignMutation.isPending ? '...' : t('schedule.autoAssign')}
-                </button>
-                <button
-                  onClick={() => conflictMutation.mutate(plan.id)}
-                  disabled={conflictMutation.isPending}
-                  className="flex items-center gap-1.5 bg-orange-500 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-orange-600 disabled:opacity-50 shadow-sm"
-                >
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  {t('schedule.checkConflicts')}
-                </button>
-                <button
-                  onClick={() =>
-                    updatePlanMutation.mutate({
-                      id: plan.id,
-                      data: { isReleased: !plan.isReleased },
-                    })
-                  }
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium shadow-sm ${
-                    plan.isReleased
-                      ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                      : 'bg-green-600 text-white hover:bg-green-700'
-                  }`}
-                >
-                  {plan.isReleased ? <Lock className="w-3.5 h-3.5" /> : <Send className="w-3.5 h-3.5" />}
-                  {plan.isReleased ? t('schedule.unrelease') : t('schedule.release')}
-                </button>
+              {/* Row 2: Secondary actions */}
+              <div className="flex items-center gap-1.5 border-t border-gray-100 pt-2">
                 {/* Copy Plan */}
                 <div className="relative">
                   <button
                     onClick={() => { setShowCopyPicker(!showCopyPicker); setCopyWeekFilter(''); }}
                     disabled={copyPlanMutation.isPending}
-                    className="flex items-center gap-1.5 bg-cyan-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-cyan-700 disabled:opacity-50 shadow-sm"
+                    className="flex items-center gap-1 bg-cyan-600 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-cyan-700 disabled:opacity-50 whitespace-nowrap"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     {copyPlanMutation.isPending ? '...' : t('schedule.copyPlan')}
@@ -699,7 +705,7 @@ export function SchedulingPage() {
                   {showCopyPicker && (
                     <>
                       <div className="fixed inset-0 z-40" onClick={() => setShowCopyPicker(false)} />
-                      <div className="absolute right-0 top-full mt-1 w-80 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-2">
+                      <div className="absolute left-0 top-full mt-1 w-80 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-2">
                         <input
                           type="text"
                           autoFocus
@@ -739,7 +745,7 @@ export function SchedulingPage() {
                 <div className="relative">
                   <button
                     onClick={() => { setShowTemplateSave(!showTemplateSave); setTemplateName(''); }}
-                    className="flex items-center gap-1.5 bg-purple-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-purple-700 shadow-sm"
+                    className="flex items-center gap-1 bg-purple-600 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-purple-700 whitespace-nowrap"
                   >
                     <BookTemplate className="w-3.5 h-3.5" />
                     {t('schedule.saveTemplate')}
@@ -747,7 +753,7 @@ export function SchedulingPage() {
                   {showTemplateSave && (
                     <>
                       <div className="fixed inset-0 z-40" onClick={() => setShowTemplateSave(false)} />
-                      <div className="absolute right-0 top-full mt-1 w-64 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-3">
+                      <div className="absolute left-0 top-full mt-1 w-64 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-3">
                         <label className="block text-sm font-medium text-gray-700 mb-1">{t('schedule.templateName')}</label>
                         <input
                           type="text"
@@ -773,7 +779,7 @@ export function SchedulingPage() {
                 <div className="relative">
                   <button
                     onClick={() => setShowTemplateApply(!showTemplateApply)}
-                    className="flex items-center gap-1.5 bg-violet-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-violet-700 shadow-sm"
+                    className="flex items-center gap-1 bg-violet-600 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-violet-700 whitespace-nowrap"
                   >
                     <Layers className="w-3.5 h-3.5" />
                     {t('schedule.applyTemplate')}
@@ -781,7 +787,7 @@ export function SchedulingPage() {
                   {showTemplateApply && (
                     <>
                       <div className="fixed inset-0 z-40" onClick={() => setShowTemplateApply(false)} />
-                      <div className="absolute right-0 top-full mt-1 w-72 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-2">
+                      <div className="absolute left-0 top-full mt-1 w-72 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-2">
                         {templates && templates.length > 0 ? (
                           <div className="max-h-64 overflow-y-auto space-y-1">
                             {templates.map((tmpl) => (
@@ -816,7 +822,7 @@ export function SchedulingPage() {
                 <div className="relative">
                   <button
                     onClick={() => setShowExportMenu(!showExportMenu)}
-                    className="flex items-center gap-1.5 bg-gray-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-gray-700 shadow-sm"
+                    className="flex items-center gap-1 bg-gray-600 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-gray-700 whitespace-nowrap"
                   >
                     <Download className="w-3.5 h-3.5" />
                     {t('schedule.export')}
@@ -824,7 +830,7 @@ export function SchedulingPage() {
                   {showExportMenu && (
                     <>
                       <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
-                      <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-xl z-50 py-1">
+                      <div className="absolute left-0 top-full mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-xl z-50 py-1">
                         <button
                           onClick={() => { schedulingApi.exportPdf(plan.id); setShowExportMenu(false); }}
                           className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
@@ -844,15 +850,17 @@ export function SchedulingPage() {
                   )}
                 </div>
 
-                <button
-                  onClick={() => {
-                    if (confirm(t('schedule.deleteConfirm'))) deletePlanMutation.mutate(plan.id);
-                  }}
-                  className="flex items-center gap-1.5 bg-red-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-red-700 shadow-sm"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  {t('common.delete')}
-                </button>
+                <div className="ml-auto">
+                  <button
+                    onClick={() => {
+                      if (confirm(t('schedule.deleteConfirm'))) deletePlanMutation.mutate(plan.id);
+                    }}
+                    className="flex items-center gap-1 bg-red-600 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-red-700 whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {t('common.delete')}
+                  </button>
+                </div>
               </div>
             </div>
 

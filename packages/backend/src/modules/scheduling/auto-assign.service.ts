@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActivityService } from './activity.service';
-import { MeetingService, MeetingTimeBlock } from './meeting.service';
+import { MeetingService, MeetingTimeBlock, meetingOccursOnDate } from './meeting.service';
 import { SlotStatus } from '@prisma/client';
 
 interface SlotWithMeta {
@@ -352,7 +352,7 @@ export class AutoAssignService {
       const empMeetings = meetingMap.get(emp.id) || [];
       const hasMeetingConflict = empMeetings.some(
         (m) =>
-          m.dayOfWeek === slotDow &&
+          meetingOccursOnDate(m, slotDate) &&
           slot.startTime < m.endTime &&
           slot.endTime > m.startTime,
       );

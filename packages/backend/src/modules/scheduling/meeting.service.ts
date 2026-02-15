@@ -7,6 +7,26 @@ export interface MeetingTimeBlock {
   dayOfWeek: number;
   startTime: string;
   endTime: string;
+  recurrenceWeeks: number;
+  anchorDate: Date;
+}
+
+/**
+ * Check whether a meeting with a given recurrence pattern occurs on a specific date.
+ * Uses absolute week numbers from epoch for consistent modular arithmetic.
+ */
+export function meetingOccursOnDate(
+  meeting: { dayOfWeek: number; recurrenceWeeks: number; anchorDate: Date },
+  slotDate: string,
+): boolean {
+  const d = new Date(slotDate + 'T00:00:00');
+  if (d.getDay() !== meeting.dayOfWeek) return false;
+  if (meeting.recurrenceWeeks === 1) return true; // weekly = always matches
+
+  const msPerWeek = 7 * 24 * 60 * 60 * 1000;
+  const anchorWeek = Math.floor(new Date(meeting.anchorDate).getTime() / msPerWeek);
+  const slotWeek = Math.floor(d.getTime() / msPerWeek);
+  return (slotWeek - anchorWeek) % meeting.recurrenceWeeks === 0;
 }
 
 @Injectable()
@@ -54,6 +74,8 @@ export class MeetingService {
         dayOfWeek: dto.dayOfWeek,
         startTime: dto.startTime,
         endTime: dto.endTime,
+        recurrenceWeeks: dto.recurrenceWeeks ?? 1,
+        anchorDate: dto.anchorDate ? new Date(dto.anchorDate) : new Date(),
         createdById: userId,
         participants: {
           create: dto.participantIds.map((employeeId) => ({ employeeId })),
@@ -73,6 +95,8 @@ export class MeetingService {
     if (dto.dayOfWeek !== undefined) data.dayOfWeek = dto.dayOfWeek;
     if (dto.startTime !== undefined) data.startTime = dto.startTime;
     if (dto.endTime !== undefined) data.endTime = dto.endTime;
+    if (dto.recurrenceWeeks !== undefined) data.recurrenceWeeks = dto.recurrenceWeeks;
+    if (dto.anchorDate !== undefined) data.anchorDate = new Date(dto.anchorDate);
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
 
     await this.prisma.recurringMeeting.update({ where: { id }, data });
@@ -109,7 +133,7 @@ export class MeetingService {
       },
       include: {
         meeting: {
-          select: { dayOfWeek: true, startTime: true, endTime: true },
+          select: { dayOfWeek: true, startTime: true, endTime: true, recurrenceWeeks: true, anchorDate: true },
         },
       },
     });
@@ -121,6 +145,8 @@ export class MeetingService {
         dayOfWeek: p.meeting.dayOfWeek,
         startTime: p.meeting.startTime,
         endTime: p.meeting.endTime,
+        recurrenceWeeks: p.meeting.recurrenceWeeks,
+        anchorDate: p.meeting.anchorDate,
       });
     }
     return map;

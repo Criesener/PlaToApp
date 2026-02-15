@@ -1,4 +1,4 @@
-import { IsString, IsInt, Min, Max, IsArray, IsUUID, IsOptional, IsBoolean, MinLength, Matches } from 'class-validator';
+import { IsString, IsInt, Min, Max, IsArray, IsUUID, IsOptional, IsBoolean, MinLength, Matches, IsDateString } from 'class-validator';
 
 export class UpdateMeetingDto {
   @IsOptional()
@@ -21,6 +21,16 @@ export class UpdateMeetingDto {
   @IsString()
   @Matches(/^\d{2}:\d{2}$/)
   endTime?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(4)
+  recurrenceWeeks?: number;
+
+  @IsOptional()
+  @IsDateString()
+  anchorDate?: string;
 
   @IsOptional()
   @IsBoolean()

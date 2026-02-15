@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { meetingOccursOnDate } from './meeting.service';
 
 export interface ConflictInfo {
   slotId: string;
@@ -64,7 +65,7 @@ export class ConflictService {
     });
 
     // Build employee → meetings lookup
-    const meetingsByEmployee = new Map<string, Array<{ name: string; dayOfWeek: number; startTime: string; endTime: string }>>();
+    const meetingsByEmployee = new Map<string, Array<{ name: string; dayOfWeek: number; startTime: string; endTime: string; recurrenceWeeks: number; anchorDate: Date }>>();
     for (const meeting of activeMeetings) {
       for (const p of meeting.participants) {
         if (!meetingsByEmployee.has(p.employeeId)) meetingsByEmployee.set(p.employeeId, []);
@@ -73,6 +74,8 @@ export class ConflictService {
           dayOfWeek: meeting.dayOfWeek,
           startTime: meeting.startTime,
           endTime: meeting.endTime,
+          recurrenceWeeks: meeting.recurrenceWeeks,
+          anchorDate: meeting.anchorDate,
         });
       }
     }
@@ -231,7 +234,7 @@ export class ConflictService {
       const empMeetings = meetingsByEmployee.get(emp.id) || [];
       for (const meeting of empMeetings) {
         if (
-          meeting.dayOfWeek === slotDow &&
+          meetingOccursOnDate(meeting, slotDate) &&
           slot.startTime < meeting.endTime &&
           slot.endTime > meeting.startTime
         ) {

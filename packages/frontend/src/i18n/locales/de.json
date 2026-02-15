@@ -313,6 +313,12 @@
     "edit": "Termin bearbeiten",
     "delete": "Löschen",
     "deleteConfirm": "Diesen Termin löschen?",
-    "noMeetings": "Keine wiederkehrenden Termine konfiguriert"
+    "noMeetings": "Keine wiederkehrenden Termine konfiguriert",
+    "recurrence": "Wiederholung",
+    "everyWeek": "Jede Woche",
+    "every2Weeks": "Alle 2 Wochen",
+    "every3Weeks": "Alle 3 Wochen",
+    "every4Weeks": "Alle 4 Wochen",
+    "startFrom": "Beginnend ab"
   }
 }

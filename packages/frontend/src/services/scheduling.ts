@@ -82,6 +82,8 @@ export interface RecurringMeeting {
   dayOfWeek: number;
   startTime: string;
   endTime: string;
+  recurrenceWeeks: number; // 1=weekly, 2=biweekly, 3=every 3 weeks, 4=every 4 weeks
+  anchorDate: string;
   isActive: boolean;
   createdById: string;
   createdBy: { id: string; firstName: string; lastName: string };
@@ -289,6 +291,8 @@ export const schedulingApi = {
     dayOfWeek: number;
     startTime: string;
     endTime: string;
+    recurrenceWeeks?: number;
+    anchorDate?: string;
     participantIds: string[];
   }) => api.post<RecurringMeeting>('/scheduling/meetings', data).then((r) => r.data),
   updateMeeting: (id: string, data: {
@@ -296,6 +300,8 @@ export const schedulingApi = {
     dayOfWeek?: number;
     startTime?: string;
     endTime?: string;
+    recurrenceWeeks?: number;
+    anchorDate?: string;
     isActive?: boolean;
     participantIds?: string[];
   }) => api.patch<RecurringMeeting>(`/scheduling/meetings/${id}`, data).then((r) => r.data),

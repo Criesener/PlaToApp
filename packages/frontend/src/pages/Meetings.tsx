@@ -23,6 +23,8 @@ export function MeetingsPage() {
   const [formDayOfWeek, setFormDayOfWeek] = useState(1); // Monday
   const [formStartTime, setFormStartTime] = useState('09:00');
   const [formEndTime, setFormEndTime] = useState('10:00');
+  const [formRecurrenceWeeks, setFormRecurrenceWeeks] = useState(1);
+  const [formAnchorDate, setFormAnchorDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [formParticipantIds, setFormParticipantIds] = useState<string[]>([]);
 
   const { data: meetings, isLoading } = useQuery({
@@ -46,6 +48,8 @@ export function MeetingsPage() {
         dayOfWeek: formDayOfWeek,
         startTime: formStartTime,
         endTime: formEndTime,
+        recurrenceWeeks: formRecurrenceWeeks,
+        anchorDate: formAnchorDate,
         participantIds: formParticipantIds,
       }),
     onSuccess: () => {
@@ -61,6 +65,8 @@ export function MeetingsPage() {
         dayOfWeek: formDayOfWeek,
         startTime: formStartTime,
         endTime: formEndTime,
+        recurrenceWeeks: formRecurrenceWeeks,
+        anchorDate: formAnchorDate,
         participantIds: formParticipantIds,
       }),
     onSuccess: () => {
@@ -91,6 +97,8 @@ export function MeetingsPage() {
     setFormDayOfWeek(1);
     setFormStartTime('09:00');
     setFormEndTime('10:00');
+    setFormRecurrenceWeeks(1);
+    setFormAnchorDate(new Date().toISOString().slice(0, 10));
     setFormParticipantIds([]);
   };
 
@@ -100,6 +108,8 @@ export function MeetingsPage() {
     setFormDayOfWeek(meeting.dayOfWeek);
     setFormStartTime(meeting.startTime);
     setFormEndTime(meeting.endTime);
+    setFormRecurrenceWeeks(meeting.recurrenceWeeks);
+    setFormAnchorDate(meeting.anchorDate.slice(0, 10));
     setFormParticipantIds(meeting.participants.map((p) => p.employeeId));
     setShowForm(true);
   };
@@ -140,7 +150,7 @@ export function MeetingsPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('meeting.name')}</label>
               <input
@@ -164,6 +174,19 @@ export function MeetingsPage() {
               </select>
             </div>
             <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">{t('meeting.recurrence')}</label>
+              <select
+                value={formRecurrenceWeeks}
+                onChange={(e) => setFormRecurrenceWeeks(Number(e.target.value))}
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-purple-500 focus:outline-none"
+              >
+                <option value={1}>{t('meeting.everyWeek')}</option>
+                <option value={2}>{t('meeting.every2Weeks')}</option>
+                <option value={3}>{t('meeting.every3Weeks')}</option>
+                <option value={4}>{t('meeting.every4Weeks')}</option>
+              </select>
+            </div>
+            <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('meeting.startTime')}</label>
               <input
                 type="time"
@@ -181,6 +204,17 @@ export function MeetingsPage() {
                 className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-purple-500 focus:outline-none"
               />
             </div>
+            {formRecurrenceWeeks > 1 && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{t('meeting.startFrom')}</label>
+                <input
+                  type="date"
+                  value={formAnchorDate}
+                  onChange={(e) => setFormAnchorDate(e.target.value)}
+                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-purple-500 focus:outline-none"
+                />
+              </div>
+            )}
           </div>
 
           {/* Participant Picker */}
@@ -249,6 +283,7 @@ export function MeetingsPage() {
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('meeting.name')}</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('meeting.dayOfWeek')}</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('meeting.time')}</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('meeting.recurrence')}</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('meeting.participants')}</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">{t('users.status')}</th>
                 <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">{t('common.actions')}</th>
@@ -260,6 +295,19 @@ export function MeetingsPage() {
                   <td className="px-4 py-3 text-sm font-medium text-gray-900">{meeting.name}</td>
                   <td className="px-4 py-3 text-sm text-gray-600">{t(DAY_NAMES_KEY[meeting.dayOfWeek])}</td>
                   <td className="px-4 py-3 text-sm text-gray-600">{meeting.startTime} - {meeting.endTime}</td>
+                  <td className="px-4 py-3 text-sm text-gray-600">
+                    <span className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                      meeting.recurrenceWeeks === 1 ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'
+                    }`}>
+                      {meeting.recurrenceWeeks === 1
+                        ? t('meeting.everyWeek')
+                        : meeting.recurrenceWeeks === 2
+                          ? t('meeting.every2Weeks')
+                          : meeting.recurrenceWeeks === 3
+                            ? t('meeting.every3Weeks')
+                            : t('meeting.every4Weeks')}
+                    </span>
+                  </td>
                   <td className="px-4 py-3 text-sm text-gray-600">
                     <div className="flex flex-wrap gap-1">
                       {meeting.participants.map((p) => (

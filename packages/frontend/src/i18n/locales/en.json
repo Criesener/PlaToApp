@@ -313,6 +313,12 @@
     "edit": "Edit Meeting",
     "delete": "Delete",
     "deleteConfirm": "Delete this meeting?",
-    "noMeetings": "No recurring meetings configured"
+    "noMeetings": "No recurring meetings configured",
+    "recurrence": "Recurrence",
+    "everyWeek": "Every week",
+    "every2Weeks": "Every 2 weeks",
+    "every3Weeks": "Every 3 weeks",
+    "every4Weeks": "Every 4 weeks",
+    "startFrom": "Starting from"
   }
 }

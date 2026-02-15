@@ -383,15 +383,17 @@ model PlanTemplateSlot {
 // ─── RECURRING MEETINGS ─────────────────────────────────────────
 
 model RecurringMeeting {
-  id          String   @id @default(uuid())
-  name        String
-  dayOfWeek   Int      @map("day_of_week") // 0=Sun, 1=Mon, ...
-  startTime   String   @map("start_time") // "HH:mm"
-  endTime     String   @map("end_time") // "HH:mm"
-  isActive    Boolean  @default(true) @map("is_active")
-  createdById String   @map("created_by_id")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id              String   @id @default(uuid())
+  name            String
+  dayOfWeek       Int      @map("day_of_week") // 0=Sun, 1=Mon, ...
+  startTime       String   @map("start_time") // "HH:mm"
+  endTime         String   @map("end_time") // "HH:mm"
+  recurrenceWeeks Int      @default(1) @map("recurrence_weeks") // 1=weekly, 2=biweekly, 3=every 3 weeks, 4=every 4 weeks
+  anchorDate      DateTime @default(now()) @map("anchor_date") // reference Monday for calculating which weeks the meeting occurs
+  isActive        Boolean  @default(true) @map("is_active")
+  createdById     String   @map("created_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
 
   createdBy    User                        @relation("MeetingCreatedBy", fields: [createdById], references: [id])
   participants RecurringMeetingParticipant[]
