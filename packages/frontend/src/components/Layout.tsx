@@ -12,6 +12,7 @@ import {
   CalendarOff,
   LogOut,
   BookOpen,
+  Clock,
 } from 'lucide-react';
 
 export function Layout() {
@@ -77,6 +78,10 @@ export function Layout() {
                   <NavLink to="/scheduling" className={navLinkClass}>
                     <CalendarDays className="w-4 h-4" />
                     {t('nav.scheduling')}
+                  </NavLink>
+                  <NavLink to="/meetings" className={navLinkClass}>
+                    <Clock className="w-4 h-4" />
+                    {t('nav.meetings')}
                   </NavLink>
                 </>
               )}

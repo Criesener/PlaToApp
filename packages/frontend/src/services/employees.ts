@@ -6,13 +6,14 @@ export interface Employee {
   lastName: string;
   email: string | null;
   userId: string | null;
-  maxDeployableHours: number | null;
+  maxDeployableHours: number | null; // Per-location value (set when fetched via locationId filter)
   canSubstitute: boolean;
   createdAt: string;
   updatedAt: string;
   locationAssignments: Array<{
     id: string;
     locationId: string;
+    maxDeployableHours: number | null;
     location: { id: string; name: string; business: { name: string } };
   }>;
   availabilities?: EmployeeAvailability[];
@@ -35,7 +36,6 @@ export const employeesApi = {
     firstName: string;
     lastName: string;
     email?: string;
-    maxDeployableHours?: number;
     canSubstitute?: boolean;
     locationIds?: string[];
   }) => api.post<Employee>('/employees', data).then((r) => r.data),
@@ -43,7 +43,6 @@ export const employeesApi = {
     firstName?: string;
     lastName?: string;
     email?: string | null;
-    maxDeployableHours?: number | null;
     canSubstitute?: boolean;
   }) => api.patch<Employee>(`/employees/${id}`, data).then((r) => r.data),
   delete: (id: string) => api.delete(`/employees/${id}`),
@@ -51,6 +50,8 @@ export const employeesApi = {
   // Location assignments
   assignLocation: (employeeId: string, locationId: string) =>
     api.post(`/employees/${employeeId}/locations/${locationId}`).then((r) => r.data),
+  updateAssignmentHours: (employeeId: string, locationId: string, maxDeployableHours: number | null) =>
+    api.patch(`/employees/${employeeId}/locations/${locationId}`, { maxDeployableHours }).then((r) => r.data),
   removeLocation: (employeeId: string, locationId: string) =>
     api.delete(`/employees/${employeeId}/locations/${locationId}`),
 

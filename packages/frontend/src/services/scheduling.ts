@@ -62,6 +62,51 @@ export interface ConflictInfo {
   max?: number;
   totalHours?: number;
   maxHours?: number;
+  meetingName?: string;
+  otherLocationName?: string;
+  otherTime?: string;
+}
+
+export interface CrossLocationSlot {
+  id: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  assignedEmployeeId: string;
+  status: string;
+  locationName: string;
+  locationId: string;
+}
+
+export interface PlanTemplate {
+  id: string;
+  locationId: string;
+  name: string;
+  createdById: string;
+  createdBy: { id: string; firstName: string; lastName: string };
+  _count: { slots: number };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecurringMeeting {
+  id: string;
+  name: string;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  recurrenceWeeks: number; // 1=weekly, 2=biweekly, 3=every 3 weeks, 4=every 4 weeks
+  anchorDate: string;
+  isActive: boolean;
+  createdById: string;
+  createdBy: { id: string; firstName: string; lastName: string };
+  participants: Array<{
+    id: string;
+    employeeId: string;
+    employee: { id: string; firstName: string; lastName: string };
+  }>;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AutoAssignResult {
@@ -108,6 +153,10 @@ export const schedulingApi = {
   // Conflict Detection
   detectConflicts: (weekPlanId: string) =>
     api.get<ConflictInfo[]>(`/scheduling/week-plans/${weekPlanId}/conflicts`).then((r) => r.data),
+
+  // Cross-location slots
+  getCrossLocationSlots: (employeeIds: string[], weekStart: string, excludeLocationId: string) =>
+    api.get<CrossLocationSlot[]>(`/scheduling/cross-location-slots?employeeIds=${employeeIds.join(',')}&weekStart=${weekStart}&excludeLocationId=${excludeLocationId}`).then((r) => r.data),
 
   // Suggestions
   suggestSelf: (slotId: string) =>
@@ -168,6 +217,38 @@ export const schedulingApi = {
   deleteSelfAbsence: (id: string) =>
     api.delete(`/scheduling/self-absence/${id}`),
 
+  // Copy week plan
+  copyWeekPlan: (sourceWeekPlanId: string, targetWeekStartDate: string) =>
+    api.post<WeekPlan>('/scheduling/week-plans/copy', { sourceWeekPlanId, targetWeekStartDate }).then((r) => r.data),
+
+  // Export
+  exportPdf: async (weekPlanId: string, includeBlockers = true) => {
+    const params = includeBlockers ? '' : '?includeBlockers=false';
+    const res = await api.get(`/scheduling/week-plans/${weekPlanId}/export/pdf${params}`, { responseType: 'blob' });
+    const disposition = res.headers['content-disposition'] || '';
+    const filenameMatch = disposition.match(/filename="?([^";\n]+)"?/);
+    const filename = filenameMatch ? filenameMatch[1] : `week-plan-${weekPlanId}.pdf`;
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    window.URL.revokeObjectURL(url);
+  },
+  exportExcel: async (weekPlanId: string, includeBlockers = true) => {
+    const params = includeBlockers ? '' : '?includeBlockers=false';
+    const res = await api.get(`/scheduling/week-plans/${weekPlanId}/export/excel${params}`, { responseType: 'blob' });
+    const disposition = res.headers['content-disposition'] || '';
+    const filenameMatch = disposition.match(/filename="?([^";\n]+)"?/);
+    const filename = filenameMatch ? filenameMatch[1] : `week-plan-${weekPlanId}.xlsx`;
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    window.URL.revokeObjectURL(url);
+  },
+
   // Self-service my data
   getMyEmployee: () =>
     api.get<{
@@ -214,4 +295,41 @@ export const schedulingApi = {
   }) => api.patch(`/scheduling/self-vacation/${id}`, data).then((r) => r.data),
   deleteSelfVacation: (id: string) =>
     api.delete(`/scheduling/self-vacation/${id}`),
+
+  // Templates
+  listTemplates: (locationId: string) =>
+    api.get<PlanTemplate[]>(`/scheduling/templates?locationId=${locationId}`).then((r) => r.data),
+  createTemplate: (weekPlanId: string, name: string) =>
+    api.post<PlanTemplate>('/scheduling/templates', { weekPlanId, name }).then((r) => r.data),
+  applyTemplate: (weekPlanId: string, templateId: string) =>
+    api.post<{ applied: number }>(`/scheduling/week-plans/${weekPlanId}/apply-template`, { templateId }).then((r) => r.data),
+  deleteTemplate: (templateId: string) =>
+    api.delete(`/scheduling/templates/${templateId}`),
+
+  // Meetings
+  listMeetings: () =>
+    api.get<RecurringMeeting[]>('/scheduling/meetings').then((r) => r.data),
+  getMeeting: (id: string) =>
+    api.get<RecurringMeeting>(`/scheduling/meetings/${id}`).then((r) => r.data),
+  createMeeting: (data: {
+    name: string;
+    dayOfWeek: number;
+    startTime: string;
+    endTime: string;
+    recurrenceWeeks?: number;
+    anchorDate?: string;
+    participantIds: string[];
+  }) => api.post<RecurringMeeting>('/scheduling/meetings', data).then((r) => r.data),
+  updateMeeting: (id: string, data: {
+    name?: string;
+    dayOfWeek?: number;
+    startTime?: string;
+    endTime?: string;
+    recurrenceWeeks?: number;
+    anchorDate?: string;
+    isActive?: boolean;
+    participantIds?: string[];
+  }) => api.patch<RecurringMeeting>(`/scheduling/meetings/${id}`, data).then((r) => r.data),
+  deleteMeeting: (id: string) =>
+    api.delete(`/scheduling/meetings/${id}`),
 };

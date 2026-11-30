@@ -100,6 +100,22 @@ export class EmployeeController {
     return this.employeeService.assignLocation(employeeId, locationId);
   }
 
+  @Patch(':employeeId/locations/:locationId')
+  async updateAssignmentHours(
+    @CurrentUser() user: any,
+    @Param('employeeId') employeeId: string,
+    @Param('locationId') locationId: string,
+    @Body() body: { maxDeployableHours: number | null },
+  ) {
+    if (!user.isSuperAdmin) {
+      const role = await this.prisma.userLocationRole.findFirst({
+        where: { userId: user.id, locationId, role: 'LOCATION_ADMIN' },
+      });
+      if (!role) throw new ForbiddenException('Not a location admin for this location');
+    }
+    return this.employeeService.updateAssignmentHours(employeeId, locationId, body.maxDeployableHours);
+  }
+
   @Delete(':employeeId/locations/:locationId')
   async removeLocation(
     @CurrentUser() user: any,

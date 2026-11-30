@@ -59,7 +59,7 @@ export function PublicSchedulePage() {
     if (locationId) setSelectedLocation(locationId);
   }, [locationId]);
 
-  const grouped = schedule ? groupByDate(schedule.slots) : new Map();
+  const grouped = schedule ? groupByDate(schedule.slots) : new Map<string, publicApi.PublicSlot[]>();
 
   return (
     <div className="min-h-screen bg-gray-50">

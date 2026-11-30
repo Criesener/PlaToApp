@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth';
 import { businessesApi } from '../services/businesses';
-import { locationsApi, type LocationData } from '../services/locations';
+import { locationsApi } from '../services/locations';
 import {
   Building2,
   MapPin,

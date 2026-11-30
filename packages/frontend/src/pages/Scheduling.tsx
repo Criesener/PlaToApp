@@ -2,11 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { schedulingApi, type WeekPlanSlot, type ConflictInfo, type WeekPlanActivityEntry } from '../services/scheduling';
+import { schedulingApi, type WeekPlanSlot, type ConflictInfo, type WeekPlanActivityEntry, type RecurringMeeting, type CrossLocationSlot } from '../services/scheduling';
 import { locationsApi } from '../services/locations';
 import { absencesApi, type Absence, type Vacation } from '../services/absences';
 import api from '../services/api';
-import { CalendarDays, Plus, Wand2, AlertTriangle, Send, Lock, Trash2, CalendarCheck } from 'lucide-react';
+import { CalendarDays, Plus, Wand2, AlertTriangle, Send, Lock, Trash2, Copy, Download, FileText, FileSpreadsheet, BookTemplate, Layers, Clock } from 'lucide-react';
 
 const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
@@ -24,6 +24,10 @@ function translateConflictDetail(c: ConflictInfo, t: (key: string, opts?: Record
       return t('conflict.reasonMaxDeployments', { name: c.employeeName, count: c.count, max: c.max, date: c.date });
     case 'MAX_HOURS':
       return t('conflict.reasonMaxHours', { name: c.employeeName, total: c.totalHours, max: c.maxHours });
+    case 'MEETING':
+      return t('conflict.reasonMeeting', { name: c.employeeName, meeting: c.meetingName });
+    case 'CROSS_LOCATION':
+      return t('conflict.reasonCrossLocation', { name: c.employeeName, location: c.otherLocationName, time: c.otherTime });
     default:
       return c.detail;
   }
@@ -73,6 +77,21 @@ const ACTIVITY_ICONS: Record<string, string> = {
 
 const DAY_LABELS_SHORT: Record<number, string> = { 0: 'So', 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr', 6: 'Sa' };
 
+/** Check whether a recurring meeting occurs on a specific date (mirrors backend logic). */
+function meetingOccursOnDate(
+  meeting: { dayOfWeek: number; recurrenceWeeks: number; anchorDate: string },
+  slotDate: string,
+): boolean {
+  const d = new Date(slotDate + 'T00:00:00');
+  if (d.getDay() !== meeting.dayOfWeek) return false;
+  if (meeting.recurrenceWeeks === 1) return true;
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const anchor = new Date(meeting.anchorDate.slice(0, 10) + 'T00:00:00');
+  const diffDays = Math.round((d.getTime() - anchor.getTime()) / msPerDay);
+  const diffWeeks = diffDays / 7;
+  return Number.isInteger(diffWeeks) && ((diffWeeks % meeting.recurrenceWeeks) + meeting.recurrenceWeeks) % meeting.recurrenceWeeks === 0;
+}
+
 interface SidebarEmployee {
   id: string;
   firstName: string;
@@ -109,7 +128,7 @@ export function SchedulingPage() {
       return prev;
     }, { replace: true });
   };
-  const [newWeekDate, setNewWeekDate] = useState('');
+  const [, setNewWeekDate] = useState('');
   const [showWeekPicker, setShowWeekPicker] = useState(false);
   const [weekFilter, setWeekFilter] = useState('');
 
@@ -120,12 +139,19 @@ export function SchedulingPage() {
       if (saved) setSelectedLocationId(saved);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [activeTab, setActiveTab] = useState<'schedule' | 'activity'>('schedule');
+
+const [activeTab, setActiveTab] = useState<'schedule' | 'activity'>('schedule');
   const [conflicts, setConflicts] = useState<ConflictInfo[]>([]);
   const [dragEmployee, setDragEmployee] = useState<{ id: string; name: string } | null>(null);
   const [dragSourceSlot, setDragSourceSlot] = useState<{ slotId: string; employeeId: string } | null>(null);
   const [hoveredEmployeeId, setHoveredEmployeeId] = useState<string | null>(null);
   const [hoveredSlot, setHoveredSlot] = useState<{ date: string; startTime: string; endTime: string } | null>(null);
+  const [showCopyPicker, setShowCopyPicker] = useState(false);
+  const [copyWeekFilter, setCopyWeekFilter] = useState('');
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showTemplateSave, setShowTemplateSave] = useState(false);
+  const [templateName, setTemplateName] = useState('');
+  const [showTemplateApply, setShowTemplateApply] = useState(false);
 
   // Fetch locations (backend scopes by user role)
   const { data: allLocations } = useQuery({
@@ -201,6 +227,23 @@ export function SchedulingPage() {
     enabled: !!selectedLocationId && !!locationEmployees && locationEmployees.length > 0,
   });
 
+  // Fetch recurring meetings (for availability check & hover popup)
+  const { data: allMeetings } = useQuery({
+    queryKey: ['meetings'],
+    queryFn: () => schedulingApi.listMeetings(),
+  });
+
+  // Fetch cross-location slots for employees in the sidebar
+  const { data: crossLocationSlots } = useQuery({
+    queryKey: ['cross-location-slots', selectedLocationId, plan?.weekStartDate, locationEmployees?.map((e) => e.id).join(',')],
+    queryFn: () => {
+      if (!locationEmployees || !plan?.weekStartDate || !selectedLocationId) return [];
+      const empIds = locationEmployees.map((e) => e.id);
+      return schedulingApi.getCrossLocationSlots(empIds, plan.weekStartDate.slice(0, 10), selectedLocationId);
+    },
+    enabled: !!selectedLocationId && !!plan?.weekStartDate && !!locationEmployees && locationEmployees.length > 0,
+  });
+
   // Fetch activity log for selected plan
   const { data: activities, isLoading: activitiesLoading } = useQuery({
     queryKey: ['week-plan-activities', selectedPlanId],
@@ -240,6 +283,28 @@ export function SchedulingPage() {
     acc[vac.employeeId].push(vac);
     return acc;
   }, {} as Record<string, Vacation[]>);
+
+  // Group active meetings by employee (only active ones)
+  const meetingsByEmployee = (() => {
+    const map: Record<string, RecurringMeeting[]> = {};
+    if (!allMeetings) return map;
+    for (const meeting of allMeetings) {
+      if (!meeting.isActive) continue;
+      for (const p of meeting.participants) {
+        if (!map[p.employeeId]) map[p.employeeId] = [];
+        map[p.employeeId].push(meeting);
+      }
+    }
+    return map;
+  })();
+
+  // Group cross-location slots by employee
+  const crossSlotsByEmployee = (crossLocationSlots || []).reduce((acc, slot) => {
+    if (!slot.assignedEmployeeId) return acc;
+    if (!acc[slot.assignedEmployeeId]) acc[slot.assignedEmployeeId] = [];
+    acc[slot.assignedEmployeeId].push(slot);
+    return acc;
+  }, {} as Record<string, CrossLocationSlot[]>);
 
   // Mutations
   const createPlanMutation = useMutation({
@@ -293,13 +358,6 @@ export function SchedulingPage() {
     },
   });
 
-  const suggestMutation = useMutation({
-    mutationFn: (slotId: string) => schedulingApi.suggestSelf(slotId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['week-plan', selectedPlanId] });
-    },
-  });
-
   const approveMutation = useMutation({
     mutationFn: ({ id, approved }: { id: string; approved: boolean }) =>
       schedulingApi.approveSuggestion(id, approved),
@@ -321,6 +379,47 @@ export function SchedulingPage() {
       schedulingApi.acknowledgeConflict(slotId, acknowledge),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['week-plan', selectedPlanId] });
+    },
+  });
+
+  const copyPlanMutation = useMutation({
+    mutationFn: (targetWeekStartDate: string) =>
+      schedulingApi.copyWeekPlan(selectedPlanId, targetWeekStartDate),
+    onSuccess: (newPlan) => {
+      queryClient.invalidateQueries({ queryKey: ['week-plans', selectedLocationId] });
+      setSelectedPlanId(newPlan.id);
+      setShowCopyPicker(false);
+    },
+  });
+
+  // Fetch templates for location
+  const { data: templates } = useQuery({
+    queryKey: ['templates', selectedLocationId],
+    queryFn: () => schedulingApi.listTemplates(selectedLocationId),
+    enabled: !!selectedLocationId,
+  });
+
+  const saveTemplateMutation = useMutation({
+    mutationFn: (name: string) => schedulingApi.createTemplate(selectedPlanId, name),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['templates', selectedLocationId] });
+      setShowTemplateSave(false);
+      setTemplateName('');
+    },
+  });
+
+  const applyTemplateMutation = useMutation({
+    mutationFn: (templateId: string) => schedulingApi.applyTemplate(selectedPlanId, templateId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['week-plan', selectedPlanId] });
+      setShowTemplateApply(false);
+    },
+  });
+
+  const deleteTemplateMutation = useMutation({
+    mutationFn: (templateId: string) => schedulingApi.deleteTemplate(templateId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['templates', selectedLocationId] });
     },
   });
 
@@ -469,6 +568,13 @@ export function SchedulingPage() {
       });
       if (hasVacationConflict) continue;
 
+      // 4. Check no meeting overlaps (recurring meetings on this date)
+      const empMeetings = meetingsByEmployee[emp.id] || [];
+      const hasMeetingConflict = empMeetings.some(
+        (m) => meetingOccursOnDate(m, slotDate) && slotStart < m.endTime && slotEnd > m.startTime,
+      );
+      if (hasMeetingConflict) continue;
+
       available.add(emp.id);
     }
     return available;
@@ -586,66 +692,249 @@ export function SchedulingPage() {
           {/* Main Schedule Grid */}
           <div className="flex-1">
             {/* Toolbar */}
-            <div className="bg-white rounded-lg shadow p-4 mb-4 flex flex-wrap gap-2 items-center justify-between">
-              <div className="flex gap-2 items-center">
-                <span className="text-sm font-medium text-gray-700">
-                  {plan.location.name} — {formatDate(plan.weekStartDate)}
-                </span>
-                <span className={`text-xs font-medium px-2 py-0.5 rounded ${
-                  planHours.assigned === planHours.total
-                    ? 'bg-green-100 text-green-800'
-                    : 'bg-amber-100 text-amber-800'
-                }`}>
-                  {parseFloat(planHours.assigned.toFixed(1))}/{parseFloat(planHours.total.toFixed(1))}h
-                </span>
-                {plan.isReleased && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
-                    {t('schedule.released')}
+            <div className="bg-white rounded-lg shadow p-3 mb-4 space-y-2">
+              {/* Row 1: Info + primary actions */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex gap-2 items-center min-w-0">
+                  <span className="text-sm font-medium text-gray-700 truncate">
+                    {plan.location.name} — {formatDate(plan.weekStartDate)}
                   </span>
-                )}
+                  <span className={`text-xs font-medium px-2 py-0.5 rounded whitespace-nowrap ${
+                    planHours.assigned === planHours.total
+                      ? 'bg-green-100 text-green-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    {parseFloat(planHours.assigned.toFixed(1))}/{parseFloat(planHours.total.toFixed(1))}h
+                  </span>
+                  {plan.isReleased && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800 whitespace-nowrap">
+                      {t('schedule.released')}
+                    </span>
+                  )}
+                </div>
+                <div className="flex gap-1.5 items-center">
+                  <button
+                    onClick={() => autoAssignMutation.mutate(plan.id)}
+                    disabled={autoAssignMutation.isPending}
+                    className="flex items-center gap-1 bg-indigo-600 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-indigo-700 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Wand2 className="w-3.5 h-3.5" />
+                    {autoAssignMutation.isPending ? '...' : t('schedule.autoAssign')}
+                  </button>
+                  <button
+                    onClick={() => conflictMutation.mutate(plan.id)}
+                    disabled={conflictMutation.isPending}
+                    className="flex items-center gap-1 bg-orange-500 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-orange-600 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    {t('schedule.checkConflicts')}
+                  </button>
+                  <button
+                    onClick={() =>
+                      updatePlanMutation.mutate({
+                        id: plan.id,
+                        data: { isReleased: !plan.isReleased },
+                      })
+                    }
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap ${
+                      plan.isReleased
+                        ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                        : 'bg-green-600 text-white hover:bg-green-700'
+                    }`}
+                  >
+                    {plan.isReleased ? <Lock className="w-3.5 h-3.5" /> : <Send className="w-3.5 h-3.5" />}
+                    {plan.isReleased ? t('schedule.unrelease') : t('schedule.release')}
+                  </button>
+                </div>
               </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => autoAssignMutation.mutate(plan.id)}
-                  disabled={autoAssignMutation.isPending}
-                  className="flex items-center gap-1.5 bg-indigo-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 shadow-sm"
-                >
-                  <Wand2 className="w-3.5 h-3.5" />
-                  {autoAssignMutation.isPending ? '...' : t('schedule.autoAssign')}
-                </button>
-                <button
-                  onClick={() => conflictMutation.mutate(plan.id)}
-                  disabled={conflictMutation.isPending}
-                  className="flex items-center gap-1.5 bg-orange-500 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-orange-600 disabled:opacity-50 shadow-sm"
-                >
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  {t('schedule.checkConflicts')}
-                </button>
-                <button
-                  onClick={() =>
-                    updatePlanMutation.mutate({
-                      id: plan.id,
-                      data: { isReleased: !plan.isReleased },
-                    })
-                  }
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium shadow-sm ${
-                    plan.isReleased
-                      ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                      : 'bg-green-600 text-white hover:bg-green-700'
-                  }`}
-                >
-                  {plan.isReleased ? <Lock className="w-3.5 h-3.5" /> : <Send className="w-3.5 h-3.5" />}
-                  {plan.isReleased ? t('schedule.unrelease') : t('schedule.release')}
-                </button>
-                <button
-                  onClick={() => {
-                    if (confirm(t('schedule.deleteConfirm'))) deletePlanMutation.mutate(plan.id);
-                  }}
-                  className="flex items-center gap-1.5 bg-red-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-red-700 shadow-sm"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  {t('common.delete')}
-                </button>
+              {/* Row 2: Secondary actions */}
+              <div className="flex items-center gap-1.5 border-t border-gray-100 pt-2">
+                {/* Copy Plan */}
+                <div className="relative">
+                  <button
+                    onClick={() => { setShowCopyPicker(!showCopyPicker); setCopyWeekFilter(''); }}
+                    disabled={copyPlanMutation.isPending}
+                    className="flex items-center gap-1 bg-cyan-600 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-cyan-700 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    {copyPlanMutation.isPending ? '...' : t('schedule.copyPlan')}
+                  </button>
+                  {showCopyPicker && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowCopyPicker(false)} />
+                      <div className="absolute left-0 top-full mt-1 w-80 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-2">
+                        <input
+                          type="text"
+                          autoFocus
+                          placeholder={t('schedule.copyTarget')}
+                          value={copyWeekFilter}
+                          onChange={(e) => setCopyWeekFilter(e.target.value)}
+                          className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none mb-2"
+                        />
+                        <div className="max-h-64 overflow-y-auto space-y-0.5">
+                          {generateWeeks()
+                            .filter((w) => !copyWeekFilter || w.label.toLowerCase().includes(copyWeekFilter.toLowerCase()))
+                            .map((w) => {
+                              const exists = weekPlans?.some((wp) => wp.weekStartDate.slice(0, 10) === w.monday);
+                              return (
+                                <button
+                                  key={w.monday}
+                                  disabled={exists}
+                                  onClick={() => copyPlanMutation.mutate(w.monday)}
+                                  className={`w-full text-left px-3 py-1.5 rounded text-sm transition-colors ${
+                                    exists
+                                      ? 'text-gray-400 bg-gray-50 cursor-not-allowed'
+                                      : 'text-gray-700 hover:bg-cyan-50 hover:text-cyan-700'
+                                  }`}
+                                >
+                                  {w.label}
+                                  {exists && <span className="ml-1 text-xs text-gray-400">({t('schedule.exists')})</span>}
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Save as Template */}
+                <div className="relative">
+                  <button
+                    onClick={() => { setShowTemplateSave(!showTemplateSave); setTemplateName(''); }}
+                    className="flex items-center gap-1 bg-purple-600 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-purple-700 whitespace-nowrap"
+                  >
+                    <BookTemplate className="w-3.5 h-3.5" />
+                    {t('schedule.saveTemplate')}
+                  </button>
+                  {showTemplateSave && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowTemplateSave(false)} />
+                      <div className="absolute left-0 top-full mt-1 w-64 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-3">
+                        <label className="block text-sm font-medium text-gray-700 mb-1">{t('schedule.templateName')}</label>
+                        <input
+                          type="text"
+                          autoFocus
+                          value={templateName}
+                          onChange={(e) => setTemplateName(e.target.value)}
+                          placeholder={t('schedule.templateName')}
+                          className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-purple-500 focus:outline-none mb-2"
+                        />
+                        <button
+                          onClick={() => templateName.trim() && saveTemplateMutation.mutate(templateName.trim())}
+                          disabled={!templateName.trim() || saveTemplateMutation.isPending}
+                          className="w-full bg-purple-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-purple-700 disabled:opacity-50"
+                        >
+                          {saveTemplateMutation.isPending ? '...' : t('common.save')}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Apply Template */}
+                <div className="relative">
+                  <button
+                    onClick={() => setShowTemplateApply(!showTemplateApply)}
+                    className="flex items-center gap-1 bg-violet-600 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-violet-700 whitespace-nowrap"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    {t('schedule.applyTemplate')}
+                  </button>
+                  {showTemplateApply && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowTemplateApply(false)} />
+                      <div className="absolute left-0 top-full mt-1 w-72 bg-white border border-gray-200 rounded-lg shadow-xl z-50 p-2">
+                        {templates && templates.length > 0 ? (
+                          <div className="max-h-64 overflow-y-auto space-y-1">
+                            {templates.map((tmpl) => (
+                              <div key={tmpl.id} className="flex items-center justify-between px-3 py-2 rounded hover:bg-violet-50 group">
+                                <button
+                                  onClick={() => applyTemplateMutation.mutate(tmpl.id)}
+                                  disabled={applyTemplateMutation.isPending}
+                                  className="text-left flex-1 text-sm text-gray-700"
+                                >
+                                  <div className="font-medium">{tmpl.name}</div>
+                                  <div className="text-xs text-gray-400">{tmpl._count.slots} {t('schedule.slots')}</div>
+                                </button>
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); deleteTemplateMutation.mutate(tmpl.id); }}
+                                  className="text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 ml-2"
+                                  title={t('common.delete')}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="px-3 py-4 text-sm text-gray-400 text-center">{t('schedule.noTemplates')}</div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Export dropdown */}
+                <div className="relative">
+                  <button
+                    onClick={() => setShowExportMenu(!showExportMenu)}
+                    className="flex items-center gap-1 bg-gray-600 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-gray-700 whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {t('schedule.export')}
+                  </button>
+                  {showExportMenu && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
+                      <div className="absolute left-0 top-full mt-1 w-64 bg-white border border-gray-200 rounded-lg shadow-xl z-50 py-1">
+                        <div className="px-3 py-1.5 text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{t('schedule.exportPlanOnly')}</div>
+                        <button
+                          onClick={() => { schedulingApi.exportPdf(plan.id, false); setShowExportMenu(false); }}
+                          className="w-full text-left px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                        >
+                          <FileText className="w-4 h-4 text-red-500" />
+                          {t('schedule.exportPdf')}
+                        </button>
+                        <button
+                          onClick={() => { schedulingApi.exportExcel(plan.id, false); setShowExportMenu(false); }}
+                          className="w-full text-left px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                        >
+                          <FileSpreadsheet className="w-4 h-4 text-green-500" />
+                          {t('schedule.exportExcel')}
+                        </button>
+                        <div className="border-t border-gray-100 my-1" />
+                        <div className="px-3 py-1.5 text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{t('schedule.exportWithBlockers')}</div>
+                        <button
+                          onClick={() => { schedulingApi.exportPdf(plan.id, true); setShowExportMenu(false); }}
+                          className="w-full text-left px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                        >
+                          <FileText className="w-4 h-4 text-red-500" />
+                          {t('schedule.exportPdf')}
+                        </button>
+                        <button
+                          onClick={() => { schedulingApi.exportExcel(plan.id, true); setShowExportMenu(false); }}
+                          className="w-full text-left px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                        >
+                          <FileSpreadsheet className="w-4 h-4 text-green-500" />
+                          {t('schedule.exportExcel')}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                <div className="ml-auto">
+                  <button
+                    onClick={() => {
+                      if (confirm(t('schedule.deleteConfirm'))) deletePlanMutation.mutate(plan.id);
+                    }}
+                    className="flex items-center gap-1 bg-red-600 text-white px-2.5 py-1 rounded text-xs font-medium hover:bg-red-700 whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {t('common.delete')}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -952,6 +1241,19 @@ export function SchedulingPage() {
                 {locationEmployees?.map((emp) => {
                   const empAbsences = absencesByEmployee[emp.id] || [];
                   const empVacations = vacationsByEmployee[emp.id] || [];
+                  const empCrossSlots = crossSlotsByEmployee[emp.id] || [];
+                  const empMeetingsAll = meetingsByEmployee[emp.id] || [];
+                  // Filter to meetings that actually occur in the selected week
+                  const empMeetings = weekStart
+                    ? empMeetingsAll.filter((m) => {
+                        for (let i = 0; i < 7; i++) {
+                          const d = new Date(weekStart);
+                          d.setDate(d.getDate() + i);
+                          if (meetingOccursOnDate(m, d.toISOString().slice(0, 10))) return true;
+                        }
+                        return false;
+                      })
+                    : empMeetingsAll;
                   return (
                     <div
                       key={emp.id}
@@ -1045,7 +1347,7 @@ export function SchedulingPage() {
 
                           {/* Vacations */}
                           {empVacations.length > 0 && (
-                            <div>
+                            <div className="mb-2">
                               <div className="font-semibold text-gray-600 mb-1">{t('absence.vacations')}</div>
                               <div className="space-y-1">
                                 {empVacations.map((vac) => (
@@ -1065,7 +1367,57 @@ export function SchedulingPage() {
                             </div>
                           )}
 
-                          {empAbsences.length === 0 && empVacations.length === 0 && (
+                          {/* Meetings */}
+                          {empMeetings.length > 0 && (
+                            <div className="mb-2">
+                              <div className="font-semibold text-gray-600 mb-1 flex items-center gap-1">
+                                <Clock className="w-3 h-3" />
+                                {t('meeting.title')}
+                              </div>
+                              <div className="space-y-1">
+                                {empMeetings.map((m) => (
+                                  <div key={m.id} className="text-gray-700">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="w-2 h-2 rounded-full flex-shrink-0 bg-purple-400" />
+                                      <span className="font-medium">{m.name}</span>
+                                    </div>
+                                    <div className="ml-3.5 text-gray-500">
+                                      {t(`employee.${DAY_NAMES[m.dayOfWeek]}`)} {m.startTime} - {m.endTime}
+                                      {m.recurrenceWeeks > 1 && (
+                                        <span className="ml-1 text-gray-400">
+                                          ({m.recurrenceWeeks === 2
+                                            ? t('meeting.every2Weeks')
+                                            : m.recurrenceWeeks === 3
+                                              ? t('meeting.every3Weeks')
+                                              : t('meeting.every4Weeks')})
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Cross-Location Assignments */}
+                          {empCrossSlots.length > 0 && (
+                            <div className="mb-2">
+                              <div className="font-semibold text-gray-600 mb-1">{t('schedule.otherLocations')}</div>
+                              <div className="space-y-0.5">
+                                {empCrossSlots.map((cs) => (
+                                  <div key={cs.id} className="flex items-center gap-1.5 text-gray-700">
+                                    <span className="w-2 h-2 rounded-full flex-shrink-0 bg-cyan-400" />
+                                    <span className="font-medium">{cs.locationName}</span>
+                                    <span className="text-gray-500">
+                                      {new Date(cs.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} {cs.startTime}-{cs.endTime}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {empAbsences.length === 0 && empVacations.length === 0 && empMeetings.length === 0 && empCrossSlots.length === 0 && (
                             <div className="text-gray-400 italic text-[11px]">{t('schedule.noAbsencesOrVacations')}</div>
                           )}
                         </div>

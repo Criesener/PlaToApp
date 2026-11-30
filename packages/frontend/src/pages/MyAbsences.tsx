@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { schedulingApi } from '../services/scheduling';
+import { HourPicker } from '../components/HourPicker';
 
 type AbsenceFormData = {
   absenceTypeId: string;
@@ -469,19 +470,17 @@ export function MyAbsencesPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-sm font-medium text-gray-700">{t('absence.startTime')}</label>
-                  <input
-                    type="time"
+                  <HourPicker
                     value={absenceForm.startTime}
-                    onChange={(e) => setAbsenceForm((f) => ({ ...f, startTime: e.target.value }))}
+                    onChange={(v) => setAbsenceForm((f) => ({ ...f, startTime: v }))}
                     className="mt-1 w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
                   <label className="text-sm font-medium text-gray-700">{t('absence.endTime')}</label>
-                  <input
-                    type="time"
+                  <HourPicker
                     value={absenceForm.endTime}
-                    onChange={(e) => setAbsenceForm((f) => ({ ...f, endTime: e.target.value }))}
+                    onChange={(v) => setAbsenceForm((f) => ({ ...f, endTime: v }))}
                     className="mt-1 w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
                   />
                 </div>

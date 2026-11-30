@@ -33,3 +33,6 @@ packages/backend/prisma/*.db-journal
 
 # Docker
 docker-data/
+
+# Nutzer-Uploads (Avatare)
+uploads/

@@ -17,6 +17,7 @@ import { LocationDetailPage } from './pages/LocationDetail';
 import { EmployeeDetailPage } from './pages/EmployeeDetail';
 import { UserDetailPage } from './pages/UserDetail';
 import { MyAbsencesPage } from './pages/MyAbsences';
+import { MeetingsPage } from './pages/Meetings';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -52,6 +53,7 @@ function App() {
               <Route path="/employees" element={<EmployeesPage />} />
               <Route path="/employees/:id" element={<EmployeeDetailPage />} />
               <Route path="/scheduling" element={<SchedulingPage />} />
+              <Route path="/meetings" element={<MeetingsPage />} />
               <Route path="/my-schedule" element={<EmployeeSchedulePage />} />
               <Route path="/my-absences" element={<MyAbsencesPage />} />
               <Route path="/profile" element={<ProfilePage />} />

@@ -11,6 +11,9 @@ import { SuggestionService } from './suggestion.service';
 import { PublicScheduleService } from './public-schedule.service';
 import { InternalScheduleService } from './internal-schedule.service';
 import { ActivityService } from './activity.service';
+import { ExportService } from './export.service';
+import { TemplateService } from './template.service';
+import { MeetingService } from './meeting.service';
 
 @Module({
   imports: [PrismaModule, AuditModule],
@@ -24,7 +27,10 @@ import { ActivityService } from './activity.service';
     PublicScheduleService,
     InternalScheduleService,
     ActivityService,
+    ExportService,
+    TemplateService,
+    MeetingService,
   ],
-  exports: [WeekPlanService, ConflictService],
+  exports: [WeekPlanService, ConflictService, MeetingService],
 })
 export class SchedulingModule {}
