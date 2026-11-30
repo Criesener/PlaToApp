@@ -1,0 +1,13 @@
+# Nichts aus dem lokalen Arbeitsverzeichnis ins Image: Abhängigkeiten werden
+# im Container neu installiert (macOS-Binärdateien passen nicht auf Linux),
+# Geheimnisse und Nutzerdaten gehören nicht in den Build-Kontext.
+**/node_modules/
+**/dist/
+**/.env
+**/.env.*
+!**/.env.example
+**/uploads/
+**/*.log
+.git/
+Specifications/
+**/.DS_Store

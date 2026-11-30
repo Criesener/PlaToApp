@@ -1,4 +1,4 @@
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
@@ -21,9 +21,12 @@ COPY packages/backend/ ./packages/backend/
 RUN npm run build --workspace=packages/shared
 RUN cd packages/backend && npx prisma generate
 RUN npm run build --workspace=packages/backend
+# Workspace-Abhängigkeiten liegen meist im Root-node_modules; das Verzeichnis
+# muss für das COPY im Laufzeit-Image trotzdem existieren.
+RUN mkdir -p packages/backend/node_modules
 
 # ─── Production stage ────────────────────────────────────────────
-FROM node:20-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 
@@ -41,4 +44,4 @@ WORKDIR /app/packages/backend
 EXPOSE 3001
 
 # Run migrations and start
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/src/main.js"]
