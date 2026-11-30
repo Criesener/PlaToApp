@@ -10,6 +10,7 @@ export interface EmployeeLocationAssignment {
   locationId: string;
   locationName: string;
   businessName: string;
+  maxDeployableHours: number | null;
 }
 
 export interface EmployeeBase {
@@ -18,7 +19,6 @@ export interface EmployeeBase {
   lastName: string;
   email: string | null;
   userId: string | null;
-  maxDeployableHours: number | null;
   canSubstitute: boolean;
   createdAt: string;
   updatedAt: string;
@@ -33,7 +33,6 @@ export interface CreateEmployeeDto {
   firstName: string;
   lastName: string;
   email?: string;
-  maxDeployableHours?: number;
   canSubstitute?: boolean;
   locationIds?: string[];
 }
@@ -42,7 +41,6 @@ export interface UpdateEmployeeDto {
   firstName?: string;
   lastName?: string;
   email?: string | null;
-  maxDeployableHours?: number | null;
   canSubstitute?: boolean;
 }
 

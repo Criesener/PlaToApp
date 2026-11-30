@@ -2,11 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { schedulingApi, type WeekPlanSlot, type ConflictInfo, type WeekPlanActivityEntry } from '../services/scheduling';
+import { schedulingApi, type WeekPlanSlot, type ConflictInfo, type WeekPlanActivityEntry, type RecurringMeeting, type CrossLocationSlot } from '../services/scheduling';
 import { locationsApi } from '../services/locations';
 import { absencesApi, type Absence, type Vacation } from '../services/absences';
 import api from '../services/api';
-import { CalendarDays, Plus, Wand2, AlertTriangle, Send, Lock, Trash2, CalendarCheck, Copy, Download, FileText, FileSpreadsheet, BookTemplate, Layers } from 'lucide-react';
+import { CalendarDays, Plus, Wand2, AlertTriangle, Send, Lock, Trash2, CalendarCheck, Copy, Download, FileText, FileSpreadsheet, BookTemplate, Layers, Clock } from 'lucide-react';
 
 const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
@@ -26,6 +26,8 @@ function translateConflictDetail(c: ConflictInfo, t: (key: string, opts?: Record
       return t('conflict.reasonMaxHours', { name: c.employeeName, total: c.totalHours, max: c.maxHours });
     case 'MEETING':
       return t('conflict.reasonMeeting', { name: c.employeeName, meeting: c.meetingName });
+    case 'CROSS_LOCATION':
+      return t('conflict.reasonCrossLocation', { name: c.employeeName, location: c.otherLocationName, time: c.otherTime });
     default:
       return c.detail;
   }
@@ -75,6 +77,21 @@ const ACTIVITY_ICONS: Record<string, string> = {
 
 const DAY_LABELS_SHORT: Record<number, string> = { 0: 'So', 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr', 6: 'Sa' };
 
+/** Check whether a recurring meeting occurs on a specific date (mirrors backend logic). */
+function meetingOccursOnDate(
+  meeting: { dayOfWeek: number; recurrenceWeeks: number; anchorDate: string },
+  slotDate: string,
+): boolean {
+  const d = new Date(slotDate + 'T00:00:00');
+  if (d.getDay() !== meeting.dayOfWeek) return false;
+  if (meeting.recurrenceWeeks === 1) return true;
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const anchor = new Date(meeting.anchorDate.slice(0, 10) + 'T00:00:00');
+  const diffDays = Math.round((d.getTime() - anchor.getTime()) / msPerDay);
+  const diffWeeks = diffDays / 7;
+  return Number.isInteger(diffWeeks) && ((diffWeeks % meeting.recurrenceWeeks) + meeting.recurrenceWeeks) % meeting.recurrenceWeeks === 0;
+}
+
 interface SidebarEmployee {
   id: string;
   firstName: string;
@@ -122,7 +139,8 @@ export function SchedulingPage() {
       if (saved) setSelectedLocationId(saved);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [activeTab, setActiveTab] = useState<'schedule' | 'activity'>('schedule');
+
+const [activeTab, setActiveTab] = useState<'schedule' | 'activity'>('schedule');
   const [conflicts, setConflicts] = useState<ConflictInfo[]>([]);
   const [dragEmployee, setDragEmployee] = useState<{ id: string; name: string } | null>(null);
   const [dragSourceSlot, setDragSourceSlot] = useState<{ slotId: string; employeeId: string } | null>(null);
@@ -209,6 +227,23 @@ export function SchedulingPage() {
     enabled: !!selectedLocationId && !!locationEmployees && locationEmployees.length > 0,
   });
 
+  // Fetch recurring meetings (for availability check & hover popup)
+  const { data: allMeetings } = useQuery({
+    queryKey: ['meetings'],
+    queryFn: () => schedulingApi.listMeetings(),
+  });
+
+  // Fetch cross-location slots for employees in the sidebar
+  const { data: crossLocationSlots } = useQuery({
+    queryKey: ['cross-location-slots', selectedLocationId, plan?.weekStartDate, locationEmployees?.map((e) => e.id).join(',')],
+    queryFn: () => {
+      if (!locationEmployees || !plan?.weekStartDate || !selectedLocationId) return [];
+      const empIds = locationEmployees.map((e) => e.id);
+      return schedulingApi.getCrossLocationSlots(empIds, plan.weekStartDate.slice(0, 10), selectedLocationId);
+    },
+    enabled: !!selectedLocationId && !!plan?.weekStartDate && !!locationEmployees && locationEmployees.length > 0,
+  });
+
   // Fetch activity log for selected plan
   const { data: activities, isLoading: activitiesLoading } = useQuery({
     queryKey: ['week-plan-activities', selectedPlanId],
@@ -248,6 +283,28 @@ export function SchedulingPage() {
     acc[vac.employeeId].push(vac);
     return acc;
   }, {} as Record<string, Vacation[]>);
+
+  // Group active meetings by employee (only active ones)
+  const meetingsByEmployee = (() => {
+    const map: Record<string, RecurringMeeting[]> = {};
+    if (!allMeetings) return map;
+    for (const meeting of allMeetings) {
+      if (!meeting.isActive) continue;
+      for (const p of meeting.participants) {
+        if (!map[p.employeeId]) map[p.employeeId] = [];
+        map[p.employeeId].push(meeting);
+      }
+    }
+    return map;
+  })();
+
+  // Group cross-location slots by employee
+  const crossSlotsByEmployee = (crossLocationSlots || []).reduce((acc, slot) => {
+    if (!slot.assignedEmployeeId) return acc;
+    if (!acc[slot.assignedEmployeeId]) acc[slot.assignedEmployeeId] = [];
+    acc[slot.assignedEmployeeId].push(slot);
+    return acc;
+  }, {} as Record<string, CrossLocationSlot[]>);
 
   // Mutations
   const createPlanMutation = useMutation({
@@ -517,6 +574,13 @@ export function SchedulingPage() {
         return slotDate >= vacStart && slotDate <= vacEnd;
       });
       if (hasVacationConflict) continue;
+
+      // 4. Check no meeting overlaps (recurring meetings on this date)
+      const empMeetings = meetingsByEmployee[emp.id] || [];
+      const hasMeetingConflict = empMeetings.some(
+        (m) => meetingOccursOnDate(m, slotDate) && slotStart < m.endTime && slotEnd > m.startTime,
+      );
+      if (hasMeetingConflict) continue;
 
       available.add(emp.id);
     }
@@ -830,17 +894,34 @@ export function SchedulingPage() {
                   {showExportMenu && (
                     <>
                       <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
-                      <div className="absolute left-0 top-full mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-xl z-50 py-1">
+                      <div className="absolute left-0 top-full mt-1 w-64 bg-white border border-gray-200 rounded-lg shadow-xl z-50 py-1">
+                        <div className="px-3 py-1.5 text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{t('schedule.exportPlanOnly')}</div>
                         <button
-                          onClick={() => { schedulingApi.exportPdf(plan.id); setShowExportMenu(false); }}
-                          className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                          onClick={() => { schedulingApi.exportPdf(plan.id, false); setShowExportMenu(false); }}
+                          className="w-full text-left px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
                         >
                           <FileText className="w-4 h-4 text-red-500" />
                           {t('schedule.exportPdf')}
                         </button>
                         <button
-                          onClick={() => { schedulingApi.exportExcel(plan.id); setShowExportMenu(false); }}
-                          className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                          onClick={() => { schedulingApi.exportExcel(plan.id, false); setShowExportMenu(false); }}
+                          className="w-full text-left px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                        >
+                          <FileSpreadsheet className="w-4 h-4 text-green-500" />
+                          {t('schedule.exportExcel')}
+                        </button>
+                        <div className="border-t border-gray-100 my-1" />
+                        <div className="px-3 py-1.5 text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{t('schedule.exportWithBlockers')}</div>
+                        <button
+                          onClick={() => { schedulingApi.exportPdf(plan.id, true); setShowExportMenu(false); }}
+                          className="w-full text-left px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                        >
+                          <FileText className="w-4 h-4 text-red-500" />
+                          {t('schedule.exportPdf')}
+                        </button>
+                        <button
+                          onClick={() => { schedulingApi.exportExcel(plan.id, true); setShowExportMenu(false); }}
+                          className="w-full text-left px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
                         >
                           <FileSpreadsheet className="w-4 h-4 text-green-500" />
                           {t('schedule.exportExcel')}
@@ -1167,6 +1248,19 @@ export function SchedulingPage() {
                 {locationEmployees?.map((emp) => {
                   const empAbsences = absencesByEmployee[emp.id] || [];
                   const empVacations = vacationsByEmployee[emp.id] || [];
+                  const empCrossSlots = crossSlotsByEmployee[emp.id] || [];
+                  const empMeetingsAll = meetingsByEmployee[emp.id] || [];
+                  // Filter to meetings that actually occur in the selected week
+                  const empMeetings = weekStart
+                    ? empMeetingsAll.filter((m) => {
+                        for (let i = 0; i < 7; i++) {
+                          const d = new Date(weekStart);
+                          d.setDate(d.getDate() + i);
+                          if (meetingOccursOnDate(m, d.toISOString().slice(0, 10))) return true;
+                        }
+                        return false;
+                      })
+                    : empMeetingsAll;
                   return (
                     <div
                       key={emp.id}
@@ -1260,7 +1354,7 @@ export function SchedulingPage() {
 
                           {/* Vacations */}
                           {empVacations.length > 0 && (
-                            <div>
+                            <div className="mb-2">
                               <div className="font-semibold text-gray-600 mb-1">{t('absence.vacations')}</div>
                               <div className="space-y-1">
                                 {empVacations.map((vac) => (
@@ -1280,7 +1374,57 @@ export function SchedulingPage() {
                             </div>
                           )}
 
-                          {empAbsences.length === 0 && empVacations.length === 0 && (
+                          {/* Meetings */}
+                          {empMeetings.length > 0 && (
+                            <div className="mb-2">
+                              <div className="font-semibold text-gray-600 mb-1 flex items-center gap-1">
+                                <Clock className="w-3 h-3" />
+                                {t('meeting.title')}
+                              </div>
+                              <div className="space-y-1">
+                                {empMeetings.map((m) => (
+                                  <div key={m.id} className="text-gray-700">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="w-2 h-2 rounded-full flex-shrink-0 bg-purple-400" />
+                                      <span className="font-medium">{m.name}</span>
+                                    </div>
+                                    <div className="ml-3.5 text-gray-500">
+                                      {t(`employee.${DAY_NAMES[m.dayOfWeek]}`)} {m.startTime} - {m.endTime}
+                                      {m.recurrenceWeeks > 1 && (
+                                        <span className="ml-1 text-gray-400">
+                                          ({m.recurrenceWeeks === 2
+                                            ? t('meeting.every2Weeks')
+                                            : m.recurrenceWeeks === 3
+                                              ? t('meeting.every3Weeks')
+                                              : t('meeting.every4Weeks')})
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Cross-Location Assignments */}
+                          {empCrossSlots.length > 0 && (
+                            <div className="mb-2">
+                              <div className="font-semibold text-gray-600 mb-1">{t('schedule.otherLocations')}</div>
+                              <div className="space-y-0.5">
+                                {empCrossSlots.map((cs) => (
+                                  <div key={cs.id} className="flex items-center gap-1.5 text-gray-700">
+                                    <span className="w-2 h-2 rounded-full flex-shrink-0 bg-cyan-400" />
+                                    <span className="font-medium">{cs.locationName}</span>
+                                    <span className="text-gray-500">
+                                      {new Date(cs.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} {cs.startTime}-{cs.endTime}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {empAbsences.length === 0 && empVacations.length === 0 && empMeetings.length === 0 && empCrossSlots.length === 0 && (
                             <div className="text-gray-400 italic text-[11px]">{t('schedule.noAbsencesOrVacations')}</div>
                           )}
                         </div>

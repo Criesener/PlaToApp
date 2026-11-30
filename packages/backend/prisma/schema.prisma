@@ -96,6 +96,7 @@ model Location {
   visibility               LocationVisibility @default(PRIVATE)
   maxDeploymentHoursPerDay Decimal?           @map("max_deployment_hours_per_day") @db.Decimal(4, 1)
   maxDeploymentsPerDay     Int                @default(1) @map("max_deployments_per_day")
+  requireConnectedShifts   Boolean            @default(false) @map("require_connected_shifts")
   weekStartDay             WeekStartDay       @default(MONDAY) @map("week_start_day")
   createdAt                DateTime           @default(now()) @map("created_at")
   updatedAt                DateTime           @updatedAt @map("updated_at")
@@ -128,15 +129,14 @@ model UserLocationRole {
 // ─── EMPLOYEE ───────────────────────────────────────────────────
 
 model Employee {
-  id                 String   @id @default(uuid())
-  firstName          String   @map("first_name")
-  lastName           String   @map("last_name")
-  email              String?
-  userId             String?  @unique @map("user_id")
-  maxDeployableHours Decimal? @map("max_deployable_hours") @db.Decimal(4, 1)
-  canSubstitute      Boolean  @default(false) @map("can_substitute")
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+  id            String   @id @default(uuid())
+  firstName     String   @map("first_name")
+  lastName      String   @map("last_name")
+  email         String?
+  userId        String?  @unique @map("user_id")
+  canSubstitute Boolean  @default(false) @map("can_substitute")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
 
   user                User?                        @relation(fields: [userId], references: [id], onDelete: SetNull)
   locationAssignments EmployeeLocationAssignment[]
@@ -152,9 +152,10 @@ model Employee {
 }
 
 model EmployeeLocationAssignment {
-  id         String @id @default(uuid())
-  employeeId String @map("employee_id")
-  locationId String @map("location_id")
+  id                 String   @id @default(uuid())
+  employeeId         String   @map("employee_id")
+  locationId         String   @map("location_id")
+  maxDeployableHours Decimal? @map("max_deployable_hours") @db.Decimal(4, 1)
 
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
@@ -304,7 +305,8 @@ model ScheduleSlot {
   startTime          String     @map("start_time")
   endTime            String     @map("end_time")
   assignedEmployeeId String?    @map("assigned_employee_id")
-  status                SlotStatus @default(UNASSIGNED)
+  status                SlotStatus  @default(UNASSIGNED)
+  previousStatus        SlotStatus? @map("previous_status")
   needsSubstitute       Boolean    @default(false) @map("needs_substitute")
   conflictAcknowledged  Boolean    @default(false) @map("conflict_acknowledged")
   createdAt          DateTime   @default(now()) @map("created_at")

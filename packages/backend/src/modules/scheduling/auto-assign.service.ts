@@ -117,8 +117,8 @@ export class AutoAssignService {
       id: a.employee.id,
       firstName: a.employee.firstName,
       lastName: a.employee.lastName,
-      maxDeployableHours: a.employee.maxDeployableHours
-        ? Number(a.employee.maxDeployableHours)
+      maxDeployableHours: a.maxDeployableHours
+        ? Number(a.maxDeployableHours)
         : null,
       canSubstitute: a.employee.canSubstitute,
       availabilities: a.employee.availabilities,
@@ -127,6 +127,31 @@ export class AutoAssignService {
     // Build meeting schedule map for all employees
     const employeeIds = employees.map((e) => e.id);
     const meetingMap = await this.meetingService.getEmployeeMeetings(employeeIds);
+
+    // Load cross-location slots: all slots for these employees in the same week at OTHER locations
+    const weekEnd = new Date(plan.weekStartDate);
+    weekEnd.setDate(weekEnd.getDate() + 6);
+    const crossLocationSlots = await this.prisma.scheduleSlot.findMany({
+      where: {
+        assignedEmployeeId: { in: employeeIds },
+        date: { gte: plan.weekStartDate, lte: weekEnd },
+        weekPlan: { locationId: { not: plan.locationId } },
+      },
+      select: {
+        assignedEmployeeId: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+      },
+    });
+    // Build lookup: employeeId-date → [{startTime, endTime}]
+    const crossLocationByEmpDate = new Map<string, { startTime: string; endTime: string }[]>();
+    for (const s of crossLocationSlots) {
+      if (!s.assignedEmployeeId) continue;
+      const key = `${s.assignedEmployeeId}-${this.dateToString(new Date(s.date))}`;
+      if (!crossLocationByEmpDate.has(key)) crossLocationByEmpDate.set(key, []);
+      crossLocationByEmpDate.get(key)!.push({ startTime: s.startTime, endTime: s.endTime });
+    }
 
     // Build criticality lookup from operating intervals and exceptions
     const criticalMap = this.buildCriticalMap(plan.location);
@@ -139,9 +164,7 @@ export class AutoAssignService {
         isCritical: this.isSlotCritical(s, criticalMap),
       }));
 
-    // Get absences and vacations for the week
-    const weekEnd = new Date(plan.weekStartDate);
-    weekEnd.setDate(weekEnd.getDate() + 6);
+    // Get absences and vacations for the week (reuse weekEnd from above)
     const absences = await this.prisma.absence.findMany({
       where: {
         employee: {
@@ -164,6 +187,7 @@ export class AutoAssignService {
     // Track assigned hours per employee for even distribution
     const assignedHours = new Map<string, number>();
     const assignedCountPerDay = new Map<string, number>(); // "empId-date" → count
+    const assignedTimesPerDay = new Map<string, string[]>(); // "empId-date" → ["start-end", ...]
 
     // Initialize from existing assignments (count all assigned/auto-suggested slots)
     for (const slot of plan.slots) {
@@ -175,6 +199,8 @@ export class AutoAssignService {
         );
         const key = `${slot.assignedEmployeeId}-${this.dateToString(new Date(slot.date))}`;
         assignedCountPerDay.set(key, (assignedCountPerDay.get(key) || 0) + 1);
+        if (!assignedTimesPerDay.has(key)) assignedTimesPerDay.set(key, []);
+        assignedTimesPerDay.get(key)!.push(`${slot.startTime}-${slot.endTime}`);
       }
     }
 
@@ -188,8 +214,11 @@ export class AutoAssignService {
         vacations,
         assignedHours,
         assignedCountPerDay,
+        assignedTimesPerDay,
         plan.location.maxDeploymentsPerDay,
+        plan.location.requireConnectedShifts,
         meetingMap,
+        crossLocationByEmpDate,
       ).length,
     }));
 
@@ -213,8 +242,11 @@ export class AutoAssignService {
         vacations,
         assignedHours,
         assignedCountPerDay,
+        assignedTimesPerDay,
         plan.location.maxDeploymentsPerDay,
+        plan.location.requireConnectedShifts,
         meetingMap,
+        crossLocationByEmpDate,
       );
 
       if (candidates.length === 0) continue;
@@ -242,6 +274,8 @@ export class AutoAssignService {
       assignedHours.set(chosen.id, (assignedHours.get(chosen.id) || 0) + hours);
       const dayKey = `${chosen.id}-${this.dateToString(new Date(slot.date))}`;
       assignedCountPerDay.set(dayKey, (assignedCountPerDay.get(dayKey) || 0) + 1);
+      if (!assignedTimesPerDay.has(dayKey)) assignedTimesPerDay.set(dayKey, []);
+      assignedTimesPerDay.get(dayKey)!.push(`${slot.startTime}-${slot.endTime}`);
 
       assigned++;
     }
@@ -307,8 +341,11 @@ export class AutoAssignService {
     vacations: any[],
     assignedHours: Map<string, number>,
     assignedCountPerDay: Map<string, number>,
+    assignedTimesPerDay: Map<string, string[]>,
     maxDeploymentsPerDay: number,
+    requireConnectedShifts: boolean,
     meetingMap: Map<string, MeetingTimeBlock[]>,
+    crossLocationByEmpDate: Map<string, { startTime: string; endTime: string }[]>,
   ): CandidateEmployee[] {
     const slotDate = this.dateToString(new Date(slot.date));
     const slotDow = new Date(slot.date).getDay();
@@ -358,12 +395,31 @@ export class AutoAssignService {
       );
       if (hasMeetingConflict) return false;
 
+      // 4b. Check cross-location time overlap — skip if employee is assigned at another location at overlapping time
+      const crossKey = `${emp.id}-${slotDate}`;
+      const crossSlots = crossLocationByEmpDate.get(crossKey) || [];
+      const hasCrossOverlap = crossSlots.some(
+        (cs) => slot.startTime < cs.endTime && slot.endTime > cs.startTime,
+      );
+      if (hasCrossOverlap) return false;
+
       // 5. Check max deployments per day at this location
       const dayKey = `${emp.id}-${slotDate}`;
       const dayCount = assignedCountPerDay.get(dayKey) || 0;
       if (dayCount >= maxDeploymentsPerDay) return false;
 
-      // 6. Check max deployable hours
+      // 6. Check connected shifts — if employee already has shift(s) today,
+      //    the new slot must be time-adjacent to the existing chain
+      if (requireConnectedShifts && dayCount > 0) {
+        const existingTimes = assignedTimesPerDay.get(dayKey) || [];
+        const connects = existingTimes.some((t) => {
+          const [eStart, eEnd] = t.split('-');
+          return slot.startTime === eEnd || slot.endTime === eStart;
+        });
+        if (!connects) return false;
+      }
+
+      // 7. Check max deployable hours
       if (emp.maxDeployableHours !== null) {
         const currentHours = assignedHours.get(emp.id) || 0;
         const slotHours = this.slotDurationHours(slot.startTime, slot.endTime);

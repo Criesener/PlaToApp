@@ -13,7 +13,7 @@ export interface MeetingTimeBlock {
 
 /**
  * Check whether a meeting with a given recurrence pattern occurs on a specific date.
- * Uses absolute week numbers from epoch for consistent modular arithmetic.
+ * Uses day-based difference from anchor date for reliable modular arithmetic.
  */
 export function meetingOccursOnDate(
   meeting: { dayOfWeek: number; recurrenceWeeks: number; anchorDate: Date },
@@ -23,10 +23,13 @@ export function meetingOccursOnDate(
   if (d.getDay() !== meeting.dayOfWeek) return false;
   if (meeting.recurrenceWeeks === 1) return true; // weekly = always matches
 
-  const msPerWeek = 7 * 24 * 60 * 60 * 1000;
-  const anchorWeek = Math.floor(new Date(meeting.anchorDate).getTime() / msPerWeek);
-  const slotWeek = Math.floor(d.getTime() / msPerWeek);
-  return (slotWeek - anchorWeek) % meeting.recurrenceWeeks === 0;
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const anchor = new Date(new Date(meeting.anchorDate).toISOString().slice(0, 10) + 'T00:00:00');
+  const diffDays = Math.round((d.getTime() - anchor.getTime()) / msPerDay);
+  // diffDays must be a multiple of 7 (same weekday guarantees this) and
+  // the number of weeks must align with the recurrence cadence
+  const diffWeeks = diffDays / 7;
+  return Number.isInteger(diffWeeks) && ((diffWeeks % meeting.recurrenceWeeks) + meeting.recurrenceWeeks) % meeting.recurrenceWeeks === 0;
 }
 
 @Injectable()

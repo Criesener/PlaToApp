@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../hooks/useAuth';
 import { schedulingApi } from '../services/scheduling';
 import * as internalApi from '../services/internalSchedule';
+import { HourPicker } from '../components/HourPicker';
 
 function groupByDate(slots: internalApi.InternalSlot[]) {
   const map = new Map<string, internalApi.InternalSlot[]>();
@@ -66,6 +67,23 @@ export function EmployeeSchedulePage() {
       if (saved) setSelectedLocationId(saved);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Validate restored locationId against user's actual location roles —
+  // clear selection if stored ID is not in the user's assigned locations.
+  // Only run once user is loaded (not null) to avoid premature clearing.
+  useEffect(() => {
+    if (!user || !selectedLocationId) return;
+    const roles = user.locationRoles ?? [];
+    const exists = roles.some((loc) => loc.locationId === selectedLocationId);
+    if (!exists) {
+      localStorage.removeItem('plato-myplan-locationId');
+      setSearchParams((prev) => {
+        prev.delete('locationId');
+        prev.delete('week');
+        return prev;
+      }, { replace: true });
+    }
+  }, [user, selectedLocationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [weeks, setWeeks] = useState<internalApi.ReleasedWeek[]>([]);
   const [schedule, setSchedule] = useState<internalApi.InternalSchedule | null>(null);
@@ -548,10 +566,9 @@ export function EmployeeSchedulePage() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     {t('absence.startTime')}
                   </label>
-                  <input
-                    type="time"
+                  <HourPicker
                     value={absenceForm.startTime}
-                    onChange={(e) => setAbsenceForm((f) => ({ ...f, startTime: e.target.value }))}
+                    onChange={(v) => setAbsenceForm((f) => ({ ...f, startTime: v }))}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
                   />
                 </div>
@@ -559,10 +576,9 @@ export function EmployeeSchedulePage() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     {t('absence.endTime')}
                   </label>
-                  <input
-                    type="time"
+                  <HourPicker
                     value={absenceForm.endTime}
-                    onChange={(e) => setAbsenceForm((f) => ({ ...f, endTime: e.target.value }))}
+                    onChange={(v) => setAbsenceForm((f) => ({ ...f, endTime: v }))}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
                   />
                 </div>

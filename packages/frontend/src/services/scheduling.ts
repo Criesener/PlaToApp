@@ -63,6 +63,19 @@ export interface ConflictInfo {
   totalHours?: number;
   maxHours?: number;
   meetingName?: string;
+  otherLocationName?: string;
+  otherTime?: string;
+}
+
+export interface CrossLocationSlot {
+  id: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  assignedEmployeeId: string;
+  status: string;
+  locationName: string;
+  locationId: string;
 }
 
 export interface PlanTemplate {
@@ -141,6 +154,10 @@ export const schedulingApi = {
   detectConflicts: (weekPlanId: string) =>
     api.get<ConflictInfo[]>(`/scheduling/week-plans/${weekPlanId}/conflicts`).then((r) => r.data),
 
+  // Cross-location slots
+  getCrossLocationSlots: (employeeIds: string[], weekStart: string, excludeLocationId: string) =>
+    api.get<CrossLocationSlot[]>(`/scheduling/cross-location-slots?employeeIds=${employeeIds.join(',')}&weekStart=${weekStart}&excludeLocationId=${excludeLocationId}`).then((r) => r.data),
+
   // Suggestions
   suggestSelf: (slotId: string) =>
     api.post(`/scheduling/slots/${slotId}/suggest`).then((r) => r.data),
@@ -205,21 +222,29 @@ export const schedulingApi = {
     api.post<WeekPlan>('/scheduling/week-plans/copy', { sourceWeekPlanId, targetWeekStartDate }).then((r) => r.data),
 
   // Export
-  exportPdf: async (weekPlanId: string) => {
-    const res = await api.get(`/scheduling/week-plans/${weekPlanId}/export/pdf`, { responseType: 'blob' });
+  exportPdf: async (weekPlanId: string, includeBlockers = true) => {
+    const params = includeBlockers ? '' : '?includeBlockers=false';
+    const res = await api.get(`/scheduling/week-plans/${weekPlanId}/export/pdf${params}`, { responseType: 'blob' });
+    const disposition = res.headers['content-disposition'] || '';
+    const filenameMatch = disposition.match(/filename="?([^";\n]+)"?/);
+    const filename = filenameMatch ? filenameMatch[1] : `week-plan-${weekPlanId}.pdf`;
     const url = window.URL.createObjectURL(new Blob([res.data]));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `week-plan-${weekPlanId}.pdf`;
+    a.download = filename;
     a.click();
     window.URL.revokeObjectURL(url);
   },
-  exportExcel: async (weekPlanId: string) => {
-    const res = await api.get(`/scheduling/week-plans/${weekPlanId}/export/excel`, { responseType: 'blob' });
+  exportExcel: async (weekPlanId: string, includeBlockers = true) => {
+    const params = includeBlockers ? '' : '?includeBlockers=false';
+    const res = await api.get(`/scheduling/week-plans/${weekPlanId}/export/excel${params}`, { responseType: 'blob' });
+    const disposition = res.headers['content-disposition'] || '';
+    const filenameMatch = disposition.match(/filename="?([^";\n]+)"?/);
+    const filename = filenameMatch ? filenameMatch[1] : `week-plan-${weekPlanId}.xlsx`;
     const url = window.URL.createObjectURL(new Blob([res.data]));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `week-plan-${weekPlanId}.xlsx`;
+    a.download = filename;
     a.click();
     window.URL.revokeObjectURL(url);
   },

@@ -6,6 +6,7 @@ import { employeesApi, type Employee } from '../services/employees';
 import { absencesApi, type AbsenceType } from '../services/absences';
 import { schedulingApi } from '../services/scheduling';
 import { locationsApi } from '../services/locations';
+import { HourPicker } from '../components/HourPicker';
 import { businessesApi } from '../services/businesses';
 import { usersApi, type User } from '../services/users';
 
@@ -86,7 +87,6 @@ function SettingsTab({ employee }: { employee: Employee }) {
     firstName: employee.firstName,
     lastName: employee.lastName,
     email: employee.email || '',
-    maxDeployableHours: employee.maxDeployableHours?.toString() || '',
     canSubstitute: employee.canSubstitute,
   });
 
@@ -138,6 +138,15 @@ function SettingsTab({ employee }: { employee: Employee }) {
     },
   });
 
+  const updateAssignmentHoursMutation = useMutation({
+    mutationFn: ({ locationId, maxDeployableHours }: { locationId: string; maxDeployableHours: number | null }) =>
+      employeesApi.updateAssignmentHours(employee.id, locationId, maxDeployableHours),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['employee', employee.id] });
+      queryClient.invalidateQueries({ queryKey: ['employees'] });
+    },
+  });
+
   const linkUserMutation = useMutation({
     mutationFn: (userId: string) => employeesApi.linkUser(employee.id, userId),
     onSuccess: () => {
@@ -175,7 +184,6 @@ function SettingsTab({ employee }: { employee: Employee }) {
               firstName: formData.firstName,
               lastName: formData.lastName,
               email: formData.email || null,
-              maxDeployableHours: formData.maxDeployableHours ? parseFloat(formData.maxDeployableHours) : null,
               canSubstitute: formData.canSubstitute,
             });
           }}
@@ -192,10 +200,6 @@ function SettingsTab({ employee }: { employee: Employee }) {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('auth.email')}</label>
             <input type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder={t('employee.optional')} autoComplete="new-email" className={inputClass} />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">{t('employee.maxHours')}</label>
-            <input type="number" step="0.5" value={formData.maxDeployableHours} onChange={(e) => setFormData({ ...formData, maxDeployableHours: e.target.value })} placeholder={t('employee.optional')} className={inputClass} />
           </div>
           <div className="flex items-center">
             <input type="checkbox" id="canSubstitute" checked={formData.canSubstitute} onChange={(e) => setFormData({ ...formData, canSubstitute: e.target.checked })} className="h-4 w-4 text-blue-600 border-gray-300 rounded" />
@@ -238,8 +242,26 @@ function SettingsTab({ employee }: { employee: Employee }) {
         <h3 className="text-sm font-semibold text-gray-700 mb-3">{t('employee.assignedLocations')}</h3>
         <div className="space-y-1 mb-3">
           {employee.locationAssignments.map((a) => (
-            <div key={a.id} className="flex items-center justify-between text-sm bg-gray-50 px-3 py-1.5 rounded">
-              <span>{a.location.business.name} / {a.location.name}</span>
+            <div key={a.id} className="flex items-center justify-between text-sm bg-gray-50 px-3 py-1.5 rounded gap-2">
+              <span className="flex-1">{a.location.business.name} / {a.location.name}</span>
+              <div className="flex items-center gap-1.5">
+                <label className="text-xs text-gray-500 whitespace-nowrap">{t('employee.maxHours')}:</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  placeholder="-"
+                  defaultValue={a.maxDeployableHours?.toString() || ''}
+                  onBlur={(e) => {
+                    const val = e.target.value ? parseFloat(e.target.value) : null;
+                    const current = a.maxDeployableHours;
+                    if (val !== current) {
+                      updateAssignmentHoursMutation.mutate({ locationId: a.location.id, maxDeployableHours: val });
+                    }
+                  }}
+                  className="w-16 rounded border border-gray-300 px-1.5 py-0.5 text-xs text-center focus:border-blue-500 focus:outline-none"
+                />
+              </div>
               <button onClick={() => removeLocationMutation.mutate(a.location.id)} className="text-red-400 hover:text-red-600 p-1" title={t('common.delete')}>
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                   <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
@@ -328,11 +350,11 @@ function AvailabilityTab({ employee }: { employee: Employee }) {
         </div>
         <div>
           <label className="block text-xs text-gray-500 mb-0.5">{t('employee.start')}</label>
-          <input type="time" value={avForm.startTime} onChange={(e) => setAvForm({ ...avForm, startTime: e.target.value })} className={inputClass} />
+          <HourPicker value={avForm.startTime} onChange={(v) => setAvForm({ ...avForm, startTime: v })} className={inputClass} />
         </div>
         <div>
           <label className="block text-xs text-gray-500 mb-0.5">{t('employee.end')}</label>
-          <input type="time" value={avForm.endTime} onChange={(e) => setAvForm({ ...avForm, endTime: e.target.value })} className={inputClass} />
+          <HourPicker value={avForm.endTime} onChange={(v) => setAvForm({ ...avForm, endTime: v })} className={inputClass} />
         </div>
         <button
           onClick={() => addMutation.mutate({ dayOfWeek: parseInt(avForm.dayOfWeek, 10), startTime: avForm.startTime, endTime: avForm.endTime })}
@@ -469,9 +491,9 @@ function AbsencesTab({ employeeId }: { employeeId: string }) {
               </div>
             </div>
             <div className="flex gap-2 items-center">
-              <input type="time" value={absForm.startTime} onChange={(e) => setAbsForm({ ...absForm, startTime: e.target.value })} className="rounded-md border border-gray-300 px-2 py-1 text-sm" />
+              <HourPicker value={absForm.startTime} onChange={(v) => setAbsForm({ ...absForm, startTime: v })} className="rounded-md border border-gray-300 px-2 py-1 text-sm" />
               <span className="text-gray-400">-</span>
-              <input type="time" value={absForm.endTime} onChange={(e) => setAbsForm({ ...absForm, endTime: e.target.value })} className="rounded-md border border-gray-300 px-2 py-1 text-sm" />
+              <HourPicker value={absForm.endTime} onChange={(v) => setAbsForm({ ...absForm, endTime: v })} className="rounded-md border border-gray-300 px-2 py-1 text-sm" />
               <label className="flex items-center text-sm text-gray-600 gap-1">
                 <input type="checkbox" checked={absForm.isHalfDay} onChange={(e) => setAbsForm({ ...absForm, isHalfDay: e.target.checked })} className="h-3 w-3" />
                 {t('absence.halfDay')}

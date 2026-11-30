@@ -21,7 +21,6 @@ export function EmployeesPage() {
     firstName: '',
     lastName: '',
     email: '',
-    maxDeployableHours: '',
     canSubstitute: false,
     locationIds: [] as string[],
   });
@@ -110,7 +109,6 @@ export function EmployeesPage() {
       firstName: '',
       lastName: '',
       email: '',
-      maxDeployableHours: '',
       canSubstitute: false,
       locationIds: [],
     });
@@ -160,7 +158,6 @@ export function EmployeesPage() {
                 firstName: formData.firstName,
                 lastName: formData.lastName,
                 email: formData.email || undefined,
-                maxDeployableHours: formData.maxDeployableHours ? parseFloat(formData.maxDeployableHours) : undefined,
                 canSubstitute: formData.canSubstitute,
                 locationIds: formData.locationIds.length > 0 ? formData.locationIds : undefined,
                 linkUserId: selectedUserId || undefined,
@@ -208,10 +205,6 @@ export function EmployeesPage() {
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('auth.email')}</label>
               <input type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder={t('employee.optional')} autoComplete="new-email" className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">{t('employee.maxHours')}</label>
-              <input type="number" step="0.5" value={formData.maxDeployableHours} onChange={(e) => setFormData({ ...formData, maxDeployableHours: e.target.value })} placeholder={t('employee.optional')} className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" />
             </div>
             <div className="flex items-center">
               <input type="checkbox" id="canSubstitute" checked={formData.canSubstitute} onChange={(e) => setFormData({ ...formData, canSubstitute: e.target.checked })} className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" />

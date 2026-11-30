@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { locationsApi, type OperatingInterval, type LocationException } from '../services/locations';
 import { usersApi } from '../services/users';
+import { HourPicker } from '../components/HourPicker';
 
 const DAY_KEYS = [
   'employee.sunday',
@@ -96,6 +97,7 @@ function SettingsTab({ locationId, location }: { locationId: string; location: a
     weekStartDay: location.weekStartDay,
     maxDeploymentHoursPerDay: location.maxDeploymentHoursPerDay?.toString() || '',
     maxDeploymentsPerDay: location.maxDeploymentsPerDay?.toString() || '1',
+    requireConnectedShifts: location.requireConnectedShifts ?? false,
   });
   const [saved, setSaved] = useState(false);
 
@@ -120,6 +122,7 @@ function SettingsTab({ locationId, location }: { locationId: string; location: a
         ? parseFloat(formData.maxDeploymentHoursPerDay)
         : null,
       maxDeploymentsPerDay: parseInt(formData.maxDeploymentsPerDay, 10),
+      requireConnectedShifts: formData.requireConnectedShifts,
     });
   };
 
@@ -192,6 +195,19 @@ function SettingsTab({ locationId, location }: { locationId: string; location: a
             className={inputClass}
           />
         </div>
+        {parseInt(formData.maxDeploymentsPerDay, 10) > 1 && (
+          <div className="flex items-center">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={formData.requireConnectedShifts}
+                onChange={(e) => setFormData({ ...formData, requireConnectedShifts: e.target.checked })}
+                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span className="text-sm text-gray-700">{t('location.requireConnectedShifts')}</span>
+            </label>
+          </div>
+        )}
         <div className="md:col-span-2 flex items-center gap-3 justify-end">
           {saved && (
             <span className="text-sm text-green-600">{t('common.success')}</span>
@@ -319,11 +335,11 @@ function ScheduleTab({ locationId, location }: { locationId: string; location: a
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">{t('employee.start')}</label>
-                <input type="time" value={intervalForm.startTime} onChange={(e) => setIntervalForm({ ...intervalForm, startTime: e.target.value })} required className={inputClass} />
+                <HourPicker value={intervalForm.startTime} onChange={(v) => setIntervalForm({ ...intervalForm, startTime: v })} required className={inputClass} />
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">{t('employee.end')}</label>
-                <input type="time" value={intervalForm.endTime} onChange={(e) => setIntervalForm({ ...intervalForm, endTime: e.target.value })} required className={inputClass} />
+                <HourPicker value={intervalForm.endTime} onChange={(v) => setIntervalForm({ ...intervalForm, endTime: v })} required className={inputClass} />
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">{t('location.requiredPersonnel')}</label>
@@ -432,11 +448,11 @@ function ScheduleTab({ locationId, location }: { locationId: string; location: a
               <div className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end mt-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">{t('employee.start')}</label>
-                  <input type="time" value={exceptionForm.startTime} onChange={(e) => setExceptionForm({ ...exceptionForm, startTime: e.target.value })} required className={inputClass} />
+                  <HourPicker value={exceptionForm.startTime} onChange={(v) => setExceptionForm({ ...exceptionForm, startTime: v })} required className={inputClass} />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">{t('employee.end')}</label>
-                  <input type="time" value={exceptionForm.endTime} onChange={(e) => setExceptionForm({ ...exceptionForm, endTime: e.target.value })} required className={inputClass} />
+                  <HourPicker value={exceptionForm.endTime} onChange={(v) => setExceptionForm({ ...exceptionForm, endTime: v })} required className={inputClass} />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">{t('location.requiredPersonnel')}</label>

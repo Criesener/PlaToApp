@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { schedulingApi, type RecurringMeeting } from '../services/scheduling';
 import api from '../services/api';
 import { Clock, Plus, Trash2, Edit2, X, Check } from 'lucide-react';
+import { HourPicker } from '../components/HourPicker';
 
 const DAY_NAMES_KEY = ['employee.sunday', 'employee.monday', 'employee.tuesday', 'employee.wednesday', 'employee.thursday', 'employee.friday', 'employee.saturday'];
 
@@ -188,19 +189,17 @@ export function MeetingsPage() {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('meeting.startTime')}</label>
-              <input
-                type="time"
+              <HourPicker
                 value={formStartTime}
-                onChange={(e) => setFormStartTime(e.target.value)}
+                onChange={setFormStartTime}
                 className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-purple-500 focus:outline-none"
               />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('meeting.endTime')}</label>
-              <input
-                type="time"
+              <HourPicker
                 value={formEndTime}
-                onChange={(e) => setFormEndTime(e.target.value)}
+                onChange={setFormEndTime}
                 className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-purple-500 focus:outline-none"
               />
             </div>

@@ -1,4 +1,4 @@
-import { IsString, MinLength, MaxLength, IsOptional, IsNumber, IsBoolean, IsArray, IsUUID, IsEmail, Min } from 'class-validator';
+import { IsString, MinLength, MaxLength, IsOptional, IsBoolean, IsArray, IsUUID, IsEmail } from 'class-validator';
 
 export class CreateEmployeeDto {
   @IsString()
@@ -14,11 +14,6 @@ export class CreateEmployeeDto {
   @IsEmail()
   @IsOptional()
   email?: string;
-
-  @IsNumber()
-  @Min(0)
-  @IsOptional()
-  maxDeployableHours?: number;
 
   @IsBoolean()
   @IsOptional()

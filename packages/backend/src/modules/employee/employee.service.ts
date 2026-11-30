@@ -43,7 +43,11 @@ export class EmployeeService {
         },
       },
     });
-    return assignments.map((a) => a.employee);
+    // Attach the per-location maxDeployableHours from the assignment to the employee
+    return assignments.map((a) => ({
+      ...a.employee,
+      maxDeployableHours: a.maxDeployableHours ? Number(a.maxDeployableHours) : null,
+    }));
   }
 
   async findOne(id: string) {
@@ -72,7 +76,6 @@ export class EmployeeService {
         firstName: data.firstName,
         lastName: data.lastName,
         email: data.email || null,
-        maxDeployableHours: data.maxDeployableHours ?? null,
         canSubstitute: data.canSubstitute ?? false,
         ...(locationIds && locationIds.length > 0
           ? {
@@ -103,7 +106,6 @@ export class EmployeeService {
         ...(dto.firstName !== undefined && { firstName: dto.firstName }),
         ...(dto.lastName !== undefined && { lastName: dto.lastName }),
         ...(dto.email !== undefined && { email: dto.email }),
-        ...(dto.maxDeployableHours !== undefined && { maxDeployableHours: dto.maxDeployableHours }),
         ...(dto.canSubstitute !== undefined && { canSubstitute: dto.canSubstitute }),
       },
       include: {
@@ -151,6 +153,22 @@ export class EmployeeService {
       where: { employeeId, locationId },
     });
     return { message: 'Location assignment removed' };
+  }
+
+  async updateAssignmentHours(employeeId: string, locationId: string, maxDeployableHours: number | null) {
+    const assignment = await this.prisma.employeeLocationAssignment.findUnique({
+      where: { employeeId_locationId: { employeeId, locationId } },
+    });
+    if (!assignment) throw new NotFoundException('Assignment not found');
+    return this.prisma.employeeLocationAssignment.update({
+      where: { id: assignment.id },
+      data: { maxDeployableHours },
+      include: {
+        location: {
+          select: { id: true, name: true, business: { select: { name: true } } },
+        },
+      },
+    });
   }
 
   // ─── Availability Intervals ───────────────────────────────────

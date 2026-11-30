@@ -95,6 +95,7 @@
     "sunday": "Sonntag",
     "maxHours": "Max. Stunden/Tag",
     "maxDeployments": "Max. Einsätze/Tag",
+    "requireConnectedShifts": "Schichten müssen zusammenhängend sein",
     "critical": "Kritisch",
     "tabSettings": "Einstellungen",
     "tabSchedule": "Betriebszeiten & Ausnahmen",
@@ -208,15 +209,18 @@
     "copyTarget": "Zielwoche suchen...",
     "planCopied": "Plan kopiert",
     "export": "Exportieren",
-    "exportPdf": "Als PDF exportieren",
-    "exportExcel": "Als Excel exportieren",
+    "exportPlanOnly": "Nur Wochenplan",
+    "exportWithBlockers": "Mit Abwesenheiten",
+    "exportPdf": "PDF",
+    "exportExcel": "Excel",
     "saveTemplate": "Als Vorlage speichern",
     "applyTemplate": "Vorlage anwenden",
     "templateName": "Vorlagenname",
     "templateSaved": "Vorlage gespeichert",
     "templateApplied": "Vorlage angewendet",
     "noTemplates": "Keine Vorlagen für diesen Standort gespeichert",
-    "slots": "Schichten"
+    "slots": "Schichten",
+    "otherLocations": "Andere Standorte"
   },
   "activity": {
     "PLAN_CREATED": "Plan erstellt",
@@ -298,7 +302,8 @@
     "reasonUnavailable": "{{name}} hat keine Verfügbarkeit für {{time}}",
     "reasonMaxDeployments": "{{name}} hat {{count}} Einsätze am {{date}} (max: {{max}})",
     "reasonMaxHours": "{{name}} hat {{total}}h diese Woche (max: {{max}}h)",
-    "reasonMeeting": "{{name}} hat Termin \"{{meeting}}\" zu dieser Zeit"
+    "reasonMeeting": "{{name}} hat Termin \"{{meeting}}\" zu dieser Zeit",
+    "reasonCrossLocation": "{{name}} ist eingeteilt bei {{location}} ({{time}})"
   },
   "meeting": {
     "title": "Wiederkehrende Termine",

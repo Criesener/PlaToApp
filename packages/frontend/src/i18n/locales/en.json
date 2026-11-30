@@ -95,6 +95,7 @@
     "sunday": "Sunday",
     "maxHours": "Max Hours/Day",
     "maxDeployments": "Max Deployments/Day",
+    "requireConnectedShifts": "Shifts must be connected",
     "critical": "Critical",
     "tabSettings": "Settings",
     "tabSchedule": "Schedule & Exceptions",
@@ -208,15 +209,18 @@
     "copyTarget": "Select target week...",
     "planCopied": "Plan copied",
     "export": "Export",
-    "exportPdf": "Export as PDF",
-    "exportExcel": "Export as Excel",
+    "exportPlanOnly": "Plan only",
+    "exportWithBlockers": "With absences",
+    "exportPdf": "PDF",
+    "exportExcel": "Excel",
     "saveTemplate": "Save Template",
     "applyTemplate": "Apply Template",
     "templateName": "Template Name",
     "templateSaved": "Template saved",
     "templateApplied": "Template applied",
     "noTemplates": "No templates saved for this location",
-    "slots": "slots"
+    "slots": "slots",
+    "otherLocations": "Other Locations"
   },
   "activity": {
     "PLAN_CREATED": "Plan created",
@@ -298,7 +302,8 @@
     "reasonUnavailable": "{{name}} has no availability for {{time}}",
     "reasonMaxDeployments": "{{name}} has {{count}} deployments on {{date}} (max: {{max}})",
     "reasonMaxHours": "{{name}} has {{total}}h this week (max: {{max}}h)",
-    "reasonMeeting": "{{name}} has meeting \"{{meeting}}\" at this time"
+    "reasonMeeting": "{{name}} has meeting \"{{meeting}}\" at this time",
+    "reasonCrossLocation": "{{name}} is assigned at {{location}} ({{time}})"
   },
   "meeting": {
     "title": "Recurring Meetings",

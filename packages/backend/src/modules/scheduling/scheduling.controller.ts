@@ -51,6 +51,56 @@ export class SchedulingController {
     private meetingService: MeetingService,
   ) {}
 
+  // ─── Cross-Location Slots ──────────────────────────────────
+
+  @Get('cross-location-slots')
+  async getCrossLocationSlots(
+    @Query('employeeIds') employeeIds: string,
+    @Query('weekStart') weekStart: string,
+    @Query('excludeLocationId') excludeLocationId: string,
+  ) {
+    if (!employeeIds || !weekStart) return [];
+    const ids = employeeIds.split(',');
+    const weekStartDate = new Date(weekStart);
+    const weekEndDate = new Date(weekStart);
+    weekEndDate.setDate(weekEndDate.getDate() + 6);
+
+    const slots = await this.prisma.scheduleSlot.findMany({
+      where: {
+        assignedEmployeeId: { in: ids },
+        date: { gte: weekStartDate, lte: weekEndDate },
+        weekPlan: excludeLocationId
+          ? { locationId: { not: excludeLocationId } }
+          : undefined,
+      },
+      select: {
+        id: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+        assignedEmployeeId: true,
+        status: true,
+        weekPlan: {
+          select: {
+            location: { select: { id: true, name: true } },
+          },
+        },
+      },
+      orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+    });
+
+    return slots.map((s) => ({
+      id: s.id,
+      date: s.date,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      assignedEmployeeId: s.assignedEmployeeId,
+      status: s.status,
+      locationName: s.weekPlan.location.name,
+      locationId: s.weekPlan.location.id,
+    }));
+  }
+
   // ─── Week Plans ──────────────────────────────────────────────
 
   @Get('week-plans')
@@ -102,22 +152,32 @@ export class SchedulingController {
   // ─── Export ─────────────────────────────────────────────────
 
   @Get('week-plans/:id/export/pdf')
-  async exportPdf(@Param('id') weekPlanId: string, @Res() res: Response) {
-    const buffer = await this.exportService.generatePdf(weekPlanId);
+  async exportPdf(
+    @Param('id') weekPlanId: string,
+    @Query('includeBlockers') includeBlockers: string,
+    @Res() res: Response,
+  ) {
+    const withBlockers = includeBlockers !== 'false';
+    const { buffer, filename } = await this.exportService.generatePdf(weekPlanId, withBlockers);
     res.set({
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename=week-plan-${weekPlanId}.pdf`,
+      'Content-Disposition': `attachment; filename="${filename}"`,
       'Content-Length': buffer.length,
     });
     res.end(buffer);
   }
 
   @Get('week-plans/:id/export/excel')
-  async exportExcel(@Param('id') weekPlanId: string, @Res() res: Response) {
-    const buffer = await this.exportService.generateExcel(weekPlanId);
+  async exportExcel(
+    @Param('id') weekPlanId: string,
+    @Query('includeBlockers') includeBlockers: string,
+    @Res() res: Response,
+  ) {
+    const withBlockers = includeBlockers !== 'false';
+    const { buffer, filename } = await this.exportService.generateExcel(weekPlanId, withBlockers);
     res.set({
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename=week-plan-${weekPlanId}.xlsx`,
+      'Content-Disposition': `attachment; filename="${filename}"`,
       'Content-Length': buffer.length,
     });
     res.end(buffer);

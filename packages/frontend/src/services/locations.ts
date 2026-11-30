@@ -8,6 +8,7 @@ export interface LocationData {
   visibility: string;
   maxDeploymentHoursPerDay: number | null;
   maxDeploymentsPerDay: number;
+  requireConnectedShifts: boolean;
   weekStartDay: string;
   createdAt: string;
   updatedAt: string;
