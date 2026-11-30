@@ -6,7 +6,7 @@ import { schedulingApi, type WeekPlanSlot, type ConflictInfo, type WeekPlanActiv
 import { locationsApi } from '../services/locations';
 import { absencesApi, type Absence, type Vacation } from '../services/absences';
 import api from '../services/api';
-import { CalendarDays, Plus, Wand2, AlertTriangle, Send, Lock, Trash2, CalendarCheck, Copy, Download, FileText, FileSpreadsheet, BookTemplate, Layers, Clock } from 'lucide-react';
+import { CalendarDays, Plus, Wand2, AlertTriangle, Send, Lock, Trash2, Copy, Download, FileText, FileSpreadsheet, BookTemplate, Layers, Clock } from 'lucide-react';
 
 const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
@@ -128,7 +128,7 @@ export function SchedulingPage() {
       return prev;
     }, { replace: true });
   };
-  const [newWeekDate, setNewWeekDate] = useState('');
+  const [, setNewWeekDate] = useState('');
   const [showWeekPicker, setShowWeekPicker] = useState(false);
   const [weekFilter, setWeekFilter] = useState('');
 
@@ -354,13 +354,6 @@ const [activeTab, setActiveTab] = useState<'schedule' | 'activity'>('schedule');
     mutationFn: (weekPlanId: string) => schedulingApi.detectConflicts(weekPlanId),
     onSuccess: (data) => {
       setConflicts(data);
-      queryClient.invalidateQueries({ queryKey: ['week-plan', selectedPlanId] });
-    },
-  });
-
-  const suggestMutation = useMutation({
-    mutationFn: (slotId: string) => schedulingApi.suggestSelf(slotId),
-    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['week-plan', selectedPlanId] });
     },
   });

@@ -112,10 +112,6 @@ export function EmployeeSchedulePage() {
 
   const employeeLocations = user?.locationRoles ?? [];
 
-  // Find current user's employee ID (for self-suggestion tracking)
-  const currentEmployeeLocations = employeeLocations.filter(
-    (r) => r.role === 'EMPLOYEE',
-  );
 
   // Load weeks when a location is selected
   useEffect(() => {
@@ -268,7 +264,7 @@ export function EmployeeSchedulePage() {
     }
   };
 
-  const grouped = schedule ? groupByDate(schedule.slots) : new Map();
+  const grouped = schedule ? groupByDate(schedule.slots) : new Map<string, internalApi.InternalSlot[]>();
 
   return (
     <div className="space-y-6">
@@ -357,7 +353,6 @@ export function EmployeeSchedulePage() {
                   const hasSelfSuggested = slot.suggestions?.some(
                     (s) => s.suggestedBy === 'EMPLOYEE',
                   );
-                  const canVolunteer = !slot.assignedEmployee || slot.needsSubstitute;
 
                   return (
                     <div

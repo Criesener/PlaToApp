@@ -8,7 +8,7 @@ import { schedulingApi } from '../services/scheduling';
 import { locationsApi } from '../services/locations';
 import { HourPicker } from '../components/HourPicker';
 import { businessesApi } from '../services/businesses';
-import { usersApi, type User } from '../services/users';
+import { usersApi } from '../services/users';
 
 type Tab = 'settings' | 'availability' | 'absences';
 

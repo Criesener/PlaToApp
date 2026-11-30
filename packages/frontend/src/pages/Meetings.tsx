@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { schedulingApi, type RecurringMeeting } from '../services/scheduling';
 import api from '../services/api';
-import { Clock, Plus, Trash2, Edit2, X, Check } from 'lucide-react';
+import { Clock, Plus, Trash2, Edit2, X } from 'lucide-react';
 import { HourPicker } from '../components/HourPicker';
 
 const DAY_NAMES_KEY = ['employee.sunday', 'employee.monday', 'employee.tuesday', 'employee.wednesday', 'employee.thursday', 'employee.friday', 'employee.saturday'];

@@ -22,7 +22,6 @@ export function LocationDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<Tab>('settings');
 
   const { data: location, isLoading } = useQuery({
